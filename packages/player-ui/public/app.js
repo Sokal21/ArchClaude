@@ -20,11 +20,38 @@ let ws = null;
 
 // ── API helpers ──
 
+function getPin() {
+  try { return localStorage.getItem("archclaude-table-pin") ?? ""; } catch { return ""; }
+}
+
+function setPin(pin) {
+  try { localStorage.setItem("archclaude-table-pin", pin); } catch { /* private mode */ }
+  sessionPin = pin;
+}
+
+let sessionPin = getPin();
+
+/** Asks for the table PIN (shown in the terminal running `pnpm play`) until it works. */
+async function ensurePin() {
+  for (;;) {
+    const res = await fetch(`${API_URL}/api/pin/check`, { headers: { "X-Table-Pin": sessionPin } }).catch(() => null);
+    if (res?.ok) return true;
+    if (res === null) return false; // resolver down; let the normal error paths show it
+    const entered = window.prompt("Table PIN (shown where the DM ran `pnpm play`):", "");
+    if (entered === null) return false;
+    setPin(entered.trim());
+  }
+}
+
 async function api(path, body) {
   const opts = body
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    ? { method: "POST", headers: { "Content-Type": "application/json", "X-Table-Pin": sessionPin }, body: JSON.stringify(body) }
     : { method: "GET" };
-  const res = await fetch(`${API_URL}${path}`, opts);
+  let res = await fetch(`${API_URL}${path}`, opts);
+  if (res.status === 401 && body && (await ensurePin())) {
+    opts.headers["X-Table-Pin"] = sessionPin;
+    res = await fetch(`${API_URL}${path}`, opts);
+  }
   return res.json();
 }
 

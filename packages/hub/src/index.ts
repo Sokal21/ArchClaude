@@ -24,6 +24,23 @@ import type { IncomingMessage } from "node:http";
 
 export const DEFAULT_HUB_PORT = 3100;
 export const HUB_TOKEN_FILE = join(".archclaude", "hub-token");
+export const TABLE_PIN_FILE = join(".archclaude", "table-pin");
+
+/**
+ * The 4-digit PIN players type into the Player UI once. Keeps people on the
+ * same WiFi who aren't at the table from submitting actions or changing HP.
+ */
+export function getOrCreateTablePin(repoRoot: string): string {
+  const file = join(repoRoot, TABLE_PIN_FILE);
+  if (existsSync(file)) {
+    const p = readFileSync(file, "utf-8").trim();
+    if (/^\d{4,8}$/.test(p)) return p;
+  }
+  const pin = String(randomBytes(2).readUInt16BE(0) % 10000).padStart(4, "0");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, pin + "\n", { mode: 0o600 });
+  return pin;
+}
 
 export interface HubMessage {
   type: string;

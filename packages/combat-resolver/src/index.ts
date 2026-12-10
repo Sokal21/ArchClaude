@@ -32,7 +32,8 @@ import {
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
 import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
-import { connectOrHost, getOrCreateHubToken } from "@archclaude/hub";
+import { connectOrHost, getOrCreateHubToken, getOrCreateTablePin } from "@archclaude/hub";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 function getArgs() {
@@ -62,6 +63,13 @@ async function main() {
   // Publish results to the event hub (TV display + Player UI)
   const repoRoot = findRepoRoot(dirname(fileURLToPath(import.meta.url))) ?? process.cwd();
   const hub = await connectOrHost({ port: wsPort, token: getOrCreateHubToken(repoRoot) });
+  const tablePin = process.env.ARCHCLAUDE_TABLE_PIN || getOrCreateTablePin(repoRoot);
+
+  function pinOk(given: string | string[] | undefined): boolean {
+    const a = Buffer.from(String(given ?? ""));
+    const b = Buffer.from(tablePin);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
 
   function broadcast(type: string, payload: Record<string, unknown>) {
     hub.publish({ type, payload });
@@ -86,11 +94,23 @@ async function main() {
     // CORS
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Table-Pin");
     if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
 
     const url = new URL(req.url!, `http://localhost:${port}`);
     const path = url.pathname;
+
+    // Reads are open; anything that changes state needs the table PIN.
+    if (path === "/api/pin/check") {
+      res.writeHead(pinOk(req.headers["x-table-pin"]) ? 200 : 401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: pinOk(req.headers["x-table-pin"]) }));
+      return;
+    }
+    if (req.method === "POST" && !pinOk(req.headers["x-table-pin"])) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Wrong or missing table PIN", pin_required: true }));
+      return;
+    }
 
     try {
       // Parse JSON body for POST
@@ -442,6 +462,7 @@ async function main() {
 
   server.listen(port, () => {
     console.log(`Combat Resolver API: http://localhost:${port}`);
+    console.log(`Table PIN: ${tablePin}`);
     console.log(`Campaign: ${campaignDir}`);
   });
 

@@ -65,6 +65,12 @@ PIDS+=($!)
 echo "  ✓ Event hub             → ws://localhost:3100"
 sleep 0.3
 
+# Table PIN for the Player UI (kept across runs; delete the file to rotate)
+if [ ! -s "$PROJECT_ROOT/.archclaude/table-pin" ]; then
+  printf "%04d\n" $((RANDOM % 10000)) > "$PROJECT_ROOT/.archclaude/table-pin"
+  chmod 600 "$PROJECT_ROOT/.archclaude/table-pin"
+fi
+
 # 1. Combat Resolver API (port 3500)
 node "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" --campaign "$CAMPAIGN" --port 3500 &
 PIDS+=($!)
@@ -83,23 +89,22 @@ echo "  ✓ TV Display            → http://localhost:3200"
 # Brief pause to let services start
 sleep 1
 
+PIN="$(cat "$PROJECT_ROOT/.archclaude/table-pin" 2>/dev/null || echo "?")"
+LAN_IP="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)"
+
 echo ""
-echo "╔══════════════════════════════════════╗"
-echo "║          Ready to Play!              ║"
-echo "╠══════════════════════════════════════╣"
-echo "║                                      ║"
-echo "║  Player UI:  http://localhost:3400   ║"
-echo "║  TV Display: http://localhost:3200   ║"
-echo "║  Resolver:   http://localhost:3500   ║"
-echo "║                                      ║"
-echo "║  MCP servers start automatically     ║"
-echo "║  when you open Claude Code.          ║"
-echo "║                                      ║"
-echo "║  Open Claude Code and say:           ║"
-echo "║  'Start a D&D session'               ║"
-echo "║                                      ║"
-echo "║  Press Ctrl+C to stop all services.  ║"
-echo "╚══════════════════════════════════════╝"
+echo "══════════════════════ Ready to Play! ══════════════════════"
+echo ""
+echo "  Player UI:   http://localhost:3400"
+[ -n "$LAN_IP" ] && echo "  On phones:   http://$LAN_IP:3400"
+echo "  TV Display:  http://localhost:3200"
+echo "  Table PIN:   $PIN   (players enter it once in the Player UI)"
+echo ""
+echo "  Open Claude Code in this repo and say: 'Start a D&D session'"
+echo "  (the MCP servers start with it)."
+echo ""
+echo "  Press Ctrl+C to stop all services."
+echo "════════════════════════════════════════════════════════════"
 echo ""
 
 # Wait for all background processes
