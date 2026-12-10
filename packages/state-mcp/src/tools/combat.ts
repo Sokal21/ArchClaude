@@ -29,6 +29,11 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
         return { content: [{ type: "text", text: "No active session. Call start_session first." }] };
       }
 
+      if (currentSession.ended_at) {
+        return { content: [{ type: "text", text: `Session ${currentSession.number} has ended. Call start_session first.` }] };
+      }
+      const closed = combatDal.endAllActive("aborted");
+
       const combat = combatDal.createCombat({
         session_id: currentSession.id,
         intensity: intensity as CombatIntensity,
@@ -46,7 +51,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
       return {
         content: [{
           type: "text",
-          text: `Combat #${combat.id} started (${combat.intensity}, ${combat.difficulty ?? "unrated"}).\nContext: ${narrative_context ?? "none"}\n\nNext: add monsters with add_combatant, then set_initiative.`,
+          text: `${closed ? `(Closed ${closed} combat(s) left open as "aborted".)\n` : ""}Combat #${combat.id} started (${combat.intensity}, ${combat.difficulty ?? "unrated"}).\nContext: ${narrative_context ?? "none"}\n\nNext: add monsters with add_combatant, then set_initiative.`,
         }],
       };
     },
@@ -62,9 +67,12 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
         ac: z.number().positive(),
         template_key: z.string().optional().describe("SRD key like 'srd:goblin' or 'homebrew:bbeg_v2'"),
         npc_id: z.number().optional().describe("Link to a recurring NPC if applicable"),
+        resistances: z.array(z.string()).optional().describe("Damage resistances from the stat block"),
+        immunities: z.array(z.string()).optional().describe("Damage immunities from the stat block"),
+        vulnerabilities: z.array(z.string()).optional().describe("Damage vulnerabilities from the stat block"),
       },
     },
-    async ({ display_name, max_hp, ac, template_key, npc_id }) => {
+    async ({ display_name, max_hp, ac, template_key, npc_id, resistances, immunities, vulnerabilities }) => {
       const combat = combatDal.getActive();
       if (!combat) {
         return { content: [{ type: "text", text: "No active combat. Call start_combat first." }] };
@@ -78,6 +86,9 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
         ac,
         template_key,
         npc_id,
+        resistances,
+        immunities,
+        vulnerabilities,
       });
 
       return {
@@ -190,12 +201,24 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
       }
 
       const order = combat.initiative_json;
-      let nextTurn = combat.current_turn + 1;
+      let nextTurn = combat.current_turn;
       let round = combat.round_number;
+      const skipped: string[] = [];
 
-      if (nextTurn >= order.length) {
-        nextTurn = 0;
-        round += 1;
+      // Skip defeated monsters and dead PCs (PCs at 0 HP still get a turn: death saves).
+      for (let step = 0; step < order.length; step++) {
+        nextTurn += 1;
+        if (nextTurn >= order.length) {
+          nextTurn = 0;
+          round += 1;
+        }
+        const e = order[nextTurn];
+        const out =
+          e.actor_kind === "pc"
+            ? (pcDal.getById(e.actor_id)?.conditions_json ?? []).includes("dead")
+            : combatDal.getInstance(e.actor_id)?.defeated ?? false;
+        if (!out) break;
+        skipped.push(`${e.actor_kind} #${e.actor_id}`);
       }
 
       combatDal.updateCombat(combat.id, { current_turn: nextTurn, round_number: round });
@@ -222,7 +245,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
       return {
         content: [{
           type: "text",
-          text: `Round ${round}, Turn: ${actorName} (${current.actor_kind} #${current.actor_id}, init ${current.init})`,
+          text: `Round ${round}, Turn: ${actorName} (${current.actor_kind} #${current.actor_id}, init ${current.init})${skipped.length ? `\nSkipped (defeated/dead): ${skipped.join(", ")}` : ""}`,
         }],
       };
     },

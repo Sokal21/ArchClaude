@@ -183,6 +183,9 @@ export interface NPCInstance {
   conditions_json: string[] | null;
   map_token_id: string | null;
   defeated: boolean;
+  resistances_json: string[] | null;
+  immunities_json: string[] | null;
+  vulnerabilities_json: string[] | null;
 }
 
 // ── World ────────────────────────────────────────────────────────────

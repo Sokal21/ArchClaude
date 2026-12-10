@@ -2,16 +2,17 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CampaignDB } from "@archclaude/state";
 import {
-  PCDAL, PCEquipmentDAL,
+  PCDAL, PCEquipmentDAL, CombatDAL,
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
   parseConditions, getAbilityMod,
-  CONDITION_EFFECTS, SKILL_ABILITIES,
+  CONDITION_EFFECTS,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
 
 export function registerRulesTools(server: McpServer, db: CampaignDB) {
   const pcDal = new PCDAL(db.db);
   const equipDal = new PCEquipmentDAL(db.db);
+  const combatDal = new CombatDAL(db.db);
 
   server.registerTool(
     "resolve_attack",
@@ -21,13 +22,15 @@ export function registerRulesTools(server: McpServer, db: CampaignDB) {
         attacker_name: z.string().describe("PC name"),
         weapon_id: z.number().describe("Weapon ID from get_attack_options"),
         d20_roll: z.number().min(1).max(20).describe("The player's d20 roll (raw, no modifiers)"),
+        second_d20_roll: z.number().min(1).max(20).optional().describe("Second d20 when rolling with advantage/disadvantage"),
         target_ac: z.number().describe("Target's armor class"),
         target_conditions: z.array(z.string()).optional().describe("Target's active conditions"),
         advantage: z.boolean().optional(),
         disadvantage: z.boolean().optional(),
+        within_5ft: z.boolean().optional().describe("Attacker within 5 ft of target (matters for prone, paralyzed, unconscious)"),
       },
     },
-    async ({ attacker_name, weapon_id, d20_roll, target_ac, target_conditions, advantage, disadvantage }) => {
+    async ({ attacker_name, weapon_id, d20_roll, second_d20_roll, target_ac, target_conditions, advantage, disadvantage, within_5ft }) => {
       const pc = pcDal.getByName(attacker_name);
       if (!pc) return { content: [{ type: "text", text: `PC "${attacker_name}" not found.` }] };
 
@@ -40,6 +43,8 @@ export function registerRulesTools(server: McpServer, db: CampaignDB) {
 
       const result = resolveAttack({
         d20_roll,
+        second_d20_roll,
+        within_5ft: within_5ft ?? (weapon.range_normal == null ? true : undefined),
         to_hit_modifier: weapon.to_hit,
         target_ac,
         attacker_conditions: attackerConditions,
@@ -77,10 +82,15 @@ export function registerRulesTools(server: McpServer, db: CampaignDB) {
       },
     },
     async ({ damage_roll, damage_bonus, damage_type, is_critical, target_name }) => {
-      // Try to find target as PC for resistance info
+      // Target can be a PC or a monster in the active combat
       const pc = pcDal.getByName(target_name);
-      const resistances = pc?.resistances_json ?? [];
-      const immunities = pc?.immunities_json ?? [];
+      const combat = combatDal.getActive();
+      const inst = !pc && combat
+        ? combatDal.listInstances(combat.id).find((i) => i.display_name.toLowerCase() === target_name.toLowerCase())
+        : undefined;
+      const resistances = pc?.resistances_json ?? inst?.resistances_json ?? [];
+      const immunities = pc?.immunities_json ?? inst?.immunities_json ?? [];
+      const vulnerabilities = inst?.vulnerabilities_json ?? [];
 
       const result = resolveDamage({
         damage_roll,
@@ -89,6 +99,7 @@ export function registerRulesTools(server: McpServer, db: CampaignDB) {
         is_critical: is_critical ?? false,
         target_resistances: resistances,
         target_immunities: immunities,
+        target_vulnerabilities: vulnerabilities,
       });
 
       const lines = [
@@ -172,9 +183,8 @@ export function registerRulesTools(server: McpServer, db: CampaignDB) {
         active_conditions: conditions,
       });
 
-      const ability = SKILL_ABILITIES[skill.toLowerCase()] ?? skill;
       const lines = [
-        `**${pc_name}** ${skill} check (${ability.toUpperCase()})`,
+        `**${pc_name}** ${skill} check (${result.ability.toUpperCase()})`,
         `Roll: ${result.roll} + ${result.ability_mod} (ability)${result.proficiency > 0 ? ` + ${result.proficiency} (prof)` : ""} = **${result.total}**`,
       ];
       if (result.notes.length > 0) lines.push(result.notes.join("; "));

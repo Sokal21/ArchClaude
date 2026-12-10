@@ -44,42 +44,31 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   server.registerTool(
     "apply_damage",
     {
-      description: "Apply damage to a PC. Reduces current_hp (minimum 0). Returns updated PC state.",
+      description: "Apply damage to a PC (after resistances). Temp HP absorbs first; handles dropping to 0 (unconscious), massive-damage death, death save failures when hit at 0 HP, and tells you the concentration save DC.",
       inputSchema: {
         name: z.string().describe("PC name"),
         amount: z.number().positive().describe("Damage amount"),
         damage_type: z.string().optional().describe("Damage type (slashing, fire, etc)"),
+        critical: z.boolean().optional().describe("Critical hit (counts as 2 death save failures if the PC is at 0 HP)"),
       },
     },
-    async ({ name, amount, damage_type }) => {
+    async ({ name, amount, damage_type, critical }) => {
       const pc = dal.getByName(name);
       if (!pc) {
         return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
       }
-      // Apply temp HP first
-      let remaining = amount;
-      let newTempHp = pc.temp_hp;
-      if (newTempHp > 0) {
-        const absorbed = Math.min(newTempHp, remaining);
-        newTempHp -= absorbed;
-        remaining -= absorbed;
-      }
-      const newHp = Math.max(0, pc.current_hp - remaining);
-      const updated = dal.update(pc.id, { current_hp: newHp, temp_hp: newTempHp });
+      const out = dal.applyDamage(pc.id, amount, { critical });
       const dmgInfo = damage_type ? `${amount} ${damage_type} damage` : `${amount} damage`;
-      return {
-        content: [{
-          type: "text",
-          text: `${name} takes ${dmgInfo}. HP: ${updated.current_hp}/${updated.max_hp}${newTempHp !== pc.temp_hp ? ` (${pc.temp_hp - newTempHp} absorbed by temp HP)` : ""}`,
-        }],
-      };
+      const lines = [`${name} takes ${dmgInfo}. HP: ${out.pc.current_hp}/${out.pc.max_hp}`, ...out.notes];
+      if (out.concentration_dc) lines.push(`→ Ask ${name} for a CON save (DC ${out.concentration_dc}); on failure call set_concentration(name, null).`);
+      return { content: [{ type: "text", text: lines.join("\n") }] };
     },
   );
 
   server.registerTool(
     "apply_healing",
     {
-      description: "Heal a PC. Increases current_hp (capped at max_hp). Returns updated PC state.",
+      description: "Heal a PC (capped at max_hp). Healing from 0 HP removes unconscious and resets death saves. Dead PCs can't be healed.",
       inputSchema: {
         name: z.string().describe("PC name"),
         amount: z.number().positive().describe("Healing amount"),
@@ -90,8 +79,7 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
       if (!pc) {
         return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
       }
-      const newHp = Math.min(pc.max_hp, pc.current_hp + amount);
-      const updated = dal.update(pc.id, { current_hp: newHp });
+      const updated = dal.applyHealing(pc.id, amount);
       return {
         content: [{
           type: "text",

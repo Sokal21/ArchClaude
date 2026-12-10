@@ -31,7 +31,14 @@ export function getAbilityMod(pc: PC, ability: AbilityName): number {
 /** Mechanical effects of D&D 5e conditions. */
 export const CONDITION_EFFECTS: Record<string, {
   attack_disadvantage?: boolean;
+  attack_advantage?: boolean;          // this creature's own attacks have advantage
   attacks_against_advantage?: boolean;
+  attacks_against_disadvantage?: boolean;
+  /** Attacks against: advantage within 5 ft, disadvantage beyond (prone). */
+  attacks_against_by_range?: boolean;
+  /** A hit from within 5 ft is a critical hit (paralyzed, unconscious). */
+  melee_auto_crit?: boolean;
+  check_disadvantage?: boolean;
   save_disadvantage?: string[];    // ability saves with disadvantage
   auto_fail_saves?: string[];      // ability saves that auto-fail
   speed_zero?: boolean;
@@ -53,6 +60,7 @@ export const CONDITION_EFFECTS: Record<string, {
   },
   frightened: {
     attack_disadvantage: true, // while source of fear is in line of sight
+    check_disadvantage: true,
     description: "Disadvantage on ability checks and attack rolls while source of fear is in sight. Can't willingly move closer.",
   },
   grappled: {
@@ -64,8 +72,8 @@ export const CONDITION_EFFECTS: Record<string, {
     description: "Can't take actions or reactions.",
   },
   invisible: {
-    attack_disadvantage: false, // attacker has disadvantage against invisible
-    attacks_against_advantage: false,
+    attack_advantage: true,
+    attacks_against_disadvantage: true,
     description: "Impossible to see. Attack rolls against have disadvantage. Creature's attacks have advantage.",
   },
   paralyzed: {
@@ -73,6 +81,7 @@ export const CONDITION_EFFECTS: Record<string, {
     speed_zero: true,
     auto_fail_saves: ["str", "dex"],
     attacks_against_advantage: true,
+    melee_auto_crit: true,
     description: "Incapacitated. Can't move or speak. Auto-fails STR/DEX saves. Attacks from within 5ft are auto-crits.",
   },
   petrified: {
@@ -84,11 +93,12 @@ export const CONDITION_EFFECTS: Record<string, {
   },
   poisoned: {
     attack_disadvantage: true,
-    save_disadvantage: [], // ability checks, not saves
+    check_disadvantage: true,
     description: "Disadvantage on attack rolls and ability checks.",
   },
   prone: {
     attack_disadvantage: true,
+    attacks_against_by_range: true,
     description: "Disadvantage on attack rolls. Melee attacks within 5ft have advantage, ranged have disadvantage.",
   },
   restrained: {
@@ -109,6 +119,7 @@ export const CONDITION_EFFECTS: Record<string, {
     speed_zero: true,
     auto_fail_saves: ["str", "dex"],
     attacks_against_advantage: true,
+    melee_auto_crit: true,
     description: "Incapacitated, drops held items, falls prone. Auto-fails STR/DEX saves. Attacks have advantage. Melee within 5ft auto-crit.",
   },
 };
@@ -117,6 +128,49 @@ export const CONDITION_EFFECTS: Record<string, {
 export function parseConditions(conditions: string[] | null): string[] {
   if (!conditions) return [];
   return conditions.map((c) => c.split(":")[0].toLowerCase());
+}
+
+/**
+ * Exhaustion level from conditions, written as "exhaustion-N" (or plain
+ * "exhaustion" = level 1). 5e 2024: each level is -2 to every d20 test.
+ */
+export function exhaustionLevel(conditions: string[]): number {
+  let level = 0;
+  for (const c of conditions) {
+    const m = c.match(/^exhaust(?:ion|ed)(?:[-_ ]?(\d+))?$/);
+    if (m) level = Math.max(level, m[1] ? parseInt(m[1], 10) : 1);
+  }
+  return Math.min(level, 6);
+}
+
+function exhaustionPenalty(conditions: string[], notes: string[]): number {
+  const level = exhaustionLevel(conditions);
+  if (level === 0) return 0;
+  if (level >= 6) notes.push("Exhaustion 6: the creature dies");
+  notes.push(`Exhaustion ${level}: -${level * 2} to d20 tests`);
+  return -2 * level;
+}
+
+/** Picks the d20 that counts when the player rolled two dice. */
+function pickD20(
+  first: number,
+  second: number | undefined,
+  advantage: boolean,
+  disadvantage: boolean,
+  notes: string[],
+): number {
+  if (second === undefined) {
+    if (advantage) notes.push("Advantage: d20_roll should be the higher of 2d20");
+    if (disadvantage) notes.push("Disadvantage: d20_roll should be the lower of 2d20");
+    return first;
+  }
+  if (advantage) return Math.max(first, second);
+  if (disadvantage) return Math.min(first, second);
+  return first;
+}
+
+function withEffect(conditions: string[], key: keyof (typeof CONDITION_EFFECTS)[string]): string[] {
+  return conditions.filter((c) => CONDITION_EFFECTS[c]?.[key]);
 }
 
 /** Check if active conditions cause attack disadvantage. */
@@ -146,25 +200,34 @@ export interface AttackResult {
 
 export function resolveAttack(params: {
   d20_roll: number;
+  /** Second d20 when rolling with advantage/disadvantage. */
+  second_d20_roll?: number;
   to_hit_modifier: number;
   target_ac: number;
   attacker_conditions: string[];
   target_conditions: string[];
   has_advantage?: boolean;
   has_disadvantage?: boolean;
+  /** true = melee from within 5 ft, false = ranged/farther, undefined = unknown. */
+  within_5ft?: boolean;
 }): AttackResult {
   const notes: string[] = [];
   let advantage = params.has_advantage ?? false;
   let disadvantage = params.has_disadvantage ?? false;
+  const atk = params.attacker_conditions;
+  const tgt = params.target_conditions;
 
-  // Condition-based modifiers
-  if (hasAttackDisadvantage(params.attacker_conditions)) {
-    disadvantage = true;
-    notes.push(`Disadvantage (${params.attacker_conditions.filter((c) => CONDITION_EFFECTS[c]?.attack_disadvantage).join(", ")})`);
-  }
-  if (hasAttacksAgainstAdvantage(params.target_conditions)) {
-    advantage = true;
-    notes.push(`Advantage (target: ${params.target_conditions.filter((c) => CONDITION_EFFECTS[c]?.attacks_against_advantage).join(", ")})`);
+  const adv = (why: string) => { advantage = true; notes.push(`Advantage (${why})`); };
+  const dis = (why: string) => { disadvantage = true; notes.push(`Disadvantage (${why})`); };
+
+  if (withEffect(atk, "attack_disadvantage").length) dis(withEffect(atk, "attack_disadvantage").join(", "));
+  if (withEffect(atk, "attack_advantage").length) adv(withEffect(atk, "attack_advantage").join(", "));
+  if (withEffect(tgt, "attacks_against_advantage").length) adv(`target: ${withEffect(tgt, "attacks_against_advantage").join(", ")}`);
+  if (withEffect(tgt, "attacks_against_disadvantage").length) dis(`target: ${withEffect(tgt, "attacks_against_disadvantage").join(", ")}`);
+  if (withEffect(tgt, "attacks_against_by_range").length) {
+    if (params.within_5ft === true) adv("target prone, attacker within 5 ft");
+    else if (params.within_5ft === false) dis("target prone, attacker beyond 5 ft");
+    else notes.push("Target prone: advantage if within 5 ft, disadvantage otherwise");
   }
 
   // Advantage and disadvantage cancel out
@@ -174,14 +237,25 @@ export function resolveAttack(params: {
     notes.push("Advantage and disadvantage cancel out → straight roll");
   }
 
-  const critical = params.d20_roll === 20;
-  const critical_miss = params.d20_roll === 1;
-  const total = params.d20_roll + params.to_hit_modifier;
+  const roll = pickD20(params.d20_roll, params.second_d20_roll, advantage, disadvantage, notes);
+  const modifier = params.to_hit_modifier + exhaustionPenalty(atk, notes);
+  let critical = roll === 20;
+  const critical_miss = roll === 1;
+  const total = roll + modifier;
   const hit = critical || (!critical_miss && total >= params.target_ac);
 
+  if (hit && !critical && withEffect(tgt, "melee_auto_crit").length) {
+    if (params.within_5ft === true) {
+      critical = true;
+      notes.push(`Auto-critical: target ${withEffect(tgt, "melee_auto_crit").join(", ")} and attacker within 5 ft`);
+    } else if (params.within_5ft === undefined) {
+      notes.push(`Target ${withEffect(tgt, "melee_auto_crit").join(", ")}: a hit from within 5 ft is a critical`);
+    }
+  }
+
   return {
-    roll: params.d20_roll,
-    modifier: params.to_hit_modifier,
+    roll,
+    modifier,
     total,
     target_ac: params.target_ac,
     hit,
@@ -255,6 +329,7 @@ export function resolveDamage(params: {
 
 export interface SaveResult {
   roll: number;
+  disadvantage: boolean;
   modifier: number;
   total: number;
   dc: number;
@@ -265,16 +340,31 @@ export interface SaveResult {
 
 export function resolveSave(params: {
   d20_roll: number;
+  second_d20_roll?: number;
   ability: AbilityName;
   pc: PC;
   proficient_saves: string[];
   dc: number;
   active_conditions: string[];
+  has_advantage?: boolean;
 }): SaveResult {
   const notes: string[] = [];
   const mod = getAbilityMod(params.pc, params.ability);
   const proficient = params.proficient_saves.includes(params.ability);
-  const totalMod = mod + (proficient ? params.pc.proficiency_bonus : 0);
+  const totalMod =
+    mod + (proficient ? params.pc.proficiency_bonus : 0) + exhaustionPenalty(params.active_conditions, notes);
+
+  const disSources = params.active_conditions.filter((c) =>
+    CONDITION_EFFECTS[c]?.save_disadvantage?.includes(params.ability),
+  );
+  let disadvantage = disSources.length > 0;
+  let advantage = params.has_advantage ?? false;
+  if (disadvantage) notes.push(`Disadvantage on ${params.ability.toUpperCase()} saves (${disSources.join(", ")})`);
+  if (advantage && disadvantage) {
+    advantage = disadvantage = false;
+    notes.push("Advantage and disadvantage cancel out → straight roll");
+  }
+  const roll = pickD20(params.d20_roll, params.second_d20_roll, advantage, disadvantage, notes);
 
   // Check for auto-fail from conditions
   const autoFail = params.active_conditions.some((c) => {
@@ -285,9 +375,10 @@ export function resolveSave(params: {
   if (autoFail) {
     notes.push(`Auto-fail ${params.ability.toUpperCase()} save (${params.active_conditions.join(", ")})`);
     return {
-      roll: params.d20_roll,
+      roll,
+      disadvantage,
       modifier: totalMod,
-      total: params.d20_roll + totalMod,
+      total: roll + totalMod,
       dc: params.dc,
       success: false,
       auto_fail: true,
@@ -297,9 +388,10 @@ export function resolveSave(params: {
 
   if (proficient) notes.push(`Proficient in ${params.ability.toUpperCase()} saves (+${params.pc.proficiency_bonus})`);
 
-  const total = params.d20_roll + totalMod;
+  const total = roll + totalMod;
   return {
-    roll: params.d20_roll,
+    roll,
+    disadvantage,
     modifier: totalMod,
     total,
     dc: params.dc,
@@ -313,6 +405,8 @@ export function resolveSave(params: {
 
 export interface CheckResult {
   roll: number;
+  ability: AbilityName;
+  disadvantage: boolean;
   ability_mod: number;
   proficiency: number;
   total: number;
@@ -320,6 +414,11 @@ export interface CheckResult {
 }
 
 /** Standard 5e skill → ability mapping. */
+const ABILITY_NAMES: Record<string, AbilityName> = {
+  str: "str", strength: "str", dex: "dex", dexterity: "dex", con: "con", constitution: "con",
+  int: "int", intelligence: "int", wis: "wis", wisdom: "wis", cha: "cha", charisma: "cha",
+};
+
 export const SKILL_ABILITIES: Record<string, AbilityName> = {
   athletics: "str",
   acrobatics: "dex",
@@ -343,39 +442,58 @@ export const SKILL_ABILITIES: Record<string, AbilityName> = {
 
 export function resolveCheck(params: {
   d20_roll: number;
+  second_d20_roll?: number;
+  /** A skill ("stealth", "sleight of hand") or an ability for a raw check ("str", "wisdom"). */
   skill: string;
   pc: PC;
   proficient_skills: Array<{ skill: string; ability: string; proficient: number }>;
   active_conditions: string[];
+  has_advantage?: boolean;
 }): CheckResult {
   const notes: string[] = [];
-  const ability = SKILL_ABILITIES[params.skill.toLowerCase()] ?? "str";
-  const abilityMod = getAbilityMod(params.pc, ability);
-
-  const skillProf = params.proficient_skills.find(
-    (s) => s.skill.toLowerCase() === params.skill.toLowerCase(),
-  );
-  let profBonus = 0;
-  if (skillProf) {
-    profBonus = params.pc.proficiency_bonus * skillProf.proficient;
-    notes.push(
-      skillProf.proficient === 2
-        ? `Expertise in ${params.skill} (+${profBonus})`
-        : `Proficient in ${params.skill} (+${profBonus})`,
+  const key = params.skill.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const rawAbility = ABILITY_NAMES[key];
+  const ability = SKILL_ABILITIES[key] ?? rawAbility;
+  if (!ability) {
+    throw new Error(
+      `Unknown skill "${params.skill}". Use a 5e skill (${Object.keys(SKILL_ABILITIES).join(", ")}) or an ability (str, dex, con, int, wis, cha).`,
     );
   }
+  const abilityMod = getAbilityMod(params.pc, ability);
 
-  // Poisoned gives disadvantage on ability checks (not computed here — just noted)
-  if (params.active_conditions.includes("poisoned")) {
-    notes.push("Poisoned: disadvantage on ability checks");
+  let profBonus = 0;
+  if (!rawAbility) {
+    const skillProf = params.proficient_skills.find((s) => s.skill.toLowerCase() === key);
+    if (skillProf) {
+      profBonus = params.pc.proficiency_bonus * skillProf.proficient;
+      notes.push(
+        skillProf.proficient === 2
+          ? `Expertise in ${key} (+${profBonus})`
+          : `Proficient in ${key} (+${profBonus})`,
+      );
+    }
+  } else {
+    notes.push(`Raw ${ability.toUpperCase()} check`);
   }
 
-  const total = params.d20_roll + abilityMod + profBonus;
+  const disSources = withEffect(params.active_conditions, "check_disadvantage");
+  let disadvantage = disSources.length > 0;
+  let advantage = params.has_advantage ?? false;
+  if (disadvantage) notes.push(`Disadvantage on ability checks (${disSources.join(", ")})`);
+  if (advantage && disadvantage) {
+    advantage = disadvantage = false;
+    notes.push("Advantage and disadvantage cancel out → straight roll");
+  }
+  const roll = pickD20(params.d20_roll, params.second_d20_roll, advantage, disadvantage, notes);
+  const penalty = exhaustionPenalty(params.active_conditions, notes);
+
   return {
-    roll: params.d20_roll,
+    roll,
+    ability,
+    disadvantage,
     ability_mod: abilityMod,
     proficiency: profBonus,
-    total,
+    total: roll + abilityMod + profBonus + penalty,
     notes,
   };
 }

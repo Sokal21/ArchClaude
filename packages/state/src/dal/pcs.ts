@@ -54,6 +54,17 @@ function rowToPC(row: PCRow): PC {
 
 const LONG_REST_CLEARS = new Set(["unconscious", "stable", "dying"]);
 
+export interface DamageOutcome {
+  pc: PC;
+  hp_damage: number;
+  temp_absorbed: number;
+  dropped_to_zero: boolean;
+  died: boolean;
+  /** CON save DC to keep concentration, or null if not needed. */
+  concentration_dc: number | null;
+  notes: string[];
+}
+
 export class PCDAL {
   constructor(private db: Database) {}
 
@@ -169,6 +180,99 @@ export class PCDAL {
 
   delete(id: number): boolean {
     return this.db.prepare("DELETE FROM pcs WHERE id = ?").run(id).changes > 0;
+  }
+
+  // ── Damage & healing (5e rules) ──
+
+  /**
+   * Applies damage that has already been through resistance/immunity.
+   * Temp HP absorbs first. Dropping to 0 adds "unconscious" (or kills on
+   * massive damage: leftover damage >= max HP). Damage while already at 0 HP
+   * is a death save failure (two on a critical). If concentrating, returns
+   * the CON save DC the player must make.
+   */
+  applyDamage(id: number, amount: number, opts: { critical?: boolean } = {}): DamageOutcome {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    const notes: string[] = [];
+
+    let remaining = Math.max(0, Math.floor(amount));
+    const absorbed = Math.min(pc.temp_hp, remaining);
+    remaining -= absorbed;
+    if (absorbed > 0) notes.push(`${absorbed} absorbed by temp HP`);
+
+    const conditions = [...(pc.conditions_json ?? [])];
+    const has = (c: string) => conditions.some((x) => x.split(":")[0] === c);
+    let deathSaveFailures = pc.death_save_failures;
+    let died = false;
+    let droppedToZero = false;
+    let newHp = pc.current_hp;
+
+    if (remaining > 0 && pc.current_hp === 0) {
+      deathSaveFailures += opts.critical ? 2 : 1;
+      notes.push(`Damage at 0 HP: ${opts.critical ? 2 : 1} death save failure(s)`);
+      if (remaining >= pc.max_hp) died = true;
+    } else if (remaining > 0) {
+      newHp = Math.max(0, pc.current_hp - remaining);
+      if (newHp === 0) {
+        droppedToZero = true;
+        const overflow = remaining - pc.current_hp;
+        if (overflow >= pc.max_hp) {
+          died = true;
+          notes.push(`Massive damage (${overflow} past 0 ≥ max HP ${pc.max_hp}): instant death`);
+        } else {
+          notes.push("Drops to 0 HP: unconscious, making death saves");
+        }
+      }
+    }
+    if (deathSaveFailures >= 3) died = true;
+
+    if ((droppedToZero || pc.current_hp === 0) && !has("unconscious") && !died) conditions.push("unconscious");
+    const filtered = conditions.filter((c) => c.split(":")[0] !== "stable");
+    if (died) {
+      if (!filtered.includes("dead")) filtered.push("dead");
+      notes.push(`${pc.name} is dead`);
+    }
+
+    let concentration_dc: number | null = null;
+    let concentrating_on = pc.concentrating_on;
+    // Damage absorbed by temp HP still counts as taking damage.
+    const taken = Math.max(0, Math.floor(amount));
+    if (pc.concentrating_on && taken > 0) {
+      if (newHp === 0 || died) {
+        notes.push(`Concentration on ${pc.concentrating_on} ends (incapacitated)`);
+        concentrating_on = null;
+      } else {
+        concentration_dc = Math.min(30, Math.max(10, Math.floor(taken / 2)));
+        notes.push(`Concentrating on ${pc.concentrating_on}: CON save DC ${concentration_dc}`);
+      }
+    }
+
+    const updated = this.update(id, {
+      current_hp: newHp,
+      temp_hp: pc.temp_hp - absorbed,
+      conditions_json: filtered,
+      death_save_failures: Math.min(3, deathSaveFailures),
+      concentrating_on,
+    });
+    return { pc: updated, hp_damage: remaining, temp_absorbed: absorbed, dropped_to_zero: droppedToZero, died, concentration_dc, notes };
+  }
+
+  /** Heals (capped at max HP). Healing from 0 HP wakes the PC and resets death saves. */
+  applyHealing(id: number, amount: number): PC {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    if ((pc.conditions_json ?? []).includes("dead")) return pc;
+    const newHp = Math.min(pc.max_hp, pc.current_hp + Math.max(0, Math.floor(amount)));
+    const fields: Partial<PC> = { current_hp: newHp };
+    if (pc.current_hp === 0 && newHp > 0) {
+      fields.conditions_json = (pc.conditions_json ?? []).filter(
+        (c) => !LONG_REST_CLEARS.has(c.split(":")[0]),
+      );
+      fields.death_save_successes = 0;
+      fields.death_save_failures = 0;
+    }
+    return this.update(id, fields);
   }
 
   // ── Death saves ──

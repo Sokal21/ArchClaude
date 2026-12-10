@@ -71,3 +71,65 @@ describe("PCDAL.tickConditions", () => {
     expect(result.remaining).toEqual(["frightened:1", "marked:hunter", "prone"]);
   });
 });
+
+describe("PCDAL.applyDamage", () => {
+  it("temp HP absorbs first", () => {
+    const pc = dal.create(base);
+    dal.update(pc.id, { temp_hp: 5 });
+    const out = dal.applyDamage(pc.id, 8);
+    expect(out.pc.temp_hp).toBe(0);
+    expect(out.pc.current_hp).toBe(25);
+  });
+
+  it("dropping to 0 makes the PC unconscious and ends concentration", () => {
+    const pc = dal.create(base);
+    dal.update(pc.id, { concentrating_on: "Bless" });
+    const out = dal.applyDamage(pc.id, 30);
+    expect(out.pc.current_hp).toBe(0);
+    expect(out.dropped_to_zero).toBe(true);
+    expect(out.died).toBe(false);
+    expect(out.pc.conditions_json).toContain("unconscious");
+    expect(out.pc.concentrating_on).toBeNull();
+  });
+
+  it("massive damage kills outright", () => {
+    const pc = dal.create(base);
+    expect(dal.applyDamage(pc.id, 28 + 28).died).toBe(true);
+  });
+
+  it("damage at 0 HP is a death save failure, two on a crit, three kills", () => {
+    const pc = dal.create(base);
+    dal.applyDamage(pc.id, 28);
+    expect(dal.applyDamage(pc.id, 3).pc.death_save_failures).toBe(1);
+    const out = dal.applyDamage(pc.id, 3, { critical: true });
+    expect(out.pc.death_save_failures).toBe(3);
+    expect(out.died).toBe(true);
+    expect(out.pc.conditions_json).toContain("dead");
+  });
+
+  it("returns the concentration DC (min 10, half damage), counting temp HP", () => {
+    const pc = dal.create(base);
+    dal.update(pc.id, { concentrating_on: "Bless", temp_hp: 30 });
+    expect(dal.applyDamage(pc.id, 6).concentration_dc).toBe(10);
+    expect(dal.applyDamage(pc.id, 24).concentration_dc).toBe(12);
+  });
+});
+
+describe("PCDAL.applyHealing", () => {
+  it("healing from 0 wakes the PC and resets death saves", () => {
+    const pc = dal.create(base);
+    dal.applyDamage(pc.id, 28);
+    dal.recordDeathSave(pc.id, false);
+    const healed = dal.applyHealing(pc.id, 5);
+    expect(healed.current_hp).toBe(5);
+    expect(healed.conditions_json).not.toContain("unconscious");
+    expect(healed.death_save_failures).toBe(0);
+  });
+
+  it("caps at max HP and can't revive the dead", () => {
+    const pc = dal.create(base);
+    expect(dal.applyHealing(pc.id, 100).current_hp).toBe(28);
+    dal.applyDamage(pc.id, 100);
+    expect(dal.applyHealing(pc.id, 10).current_hp).toBe(0);
+  });
+});

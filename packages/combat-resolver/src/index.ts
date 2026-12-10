@@ -214,10 +214,10 @@ async function main() {
 
       // ── POST /api/attack ──
       if (path === "/api/attack" && req.method === "POST") {
-        const { pc_name, weapon_id, d20_roll, target_id, target_type, advantage, disadvantage } = body as {
-          pc_name: string; weapon_id: number; d20_roll: number;
+        const { pc_name, weapon_id, d20_roll, second_d20_roll, target_id, target_type, advantage, disadvantage, within_5ft } = body as {
+          pc_name: string; weapon_id: number; d20_roll: number; second_d20_roll?: number;
           target_id: number; target_type: "npc_instance" | "pc";
-          advantage?: boolean; disadvantage?: boolean;
+          advantage?: boolean; disadvantage?: boolean; within_5ft?: boolean;
         };
 
         const pc = pcDal.getByName(pc_name as string);
@@ -246,6 +246,8 @@ async function main() {
 
         const attackResult = resolveAttack({
           d20_roll: d20_roll as number,
+          second_d20_roll,
+          within_5ft: within_5ft ?? (weapon.range_normal == null ? true : undefined),
           to_hit_modifier: weapon.to_hit,
           target_ac: targetAc,
           attacker_conditions: attackerConditions,
@@ -280,44 +282,58 @@ async function main() {
 
         let resistances: string[] = [];
         let immunities: string[] = [];
+        let vulnerabilities: string[] = [];
+        let targetName = "";
         if (target_type === "pc") {
           const targetPc = pcDal.getById(target_id);
-          resistances = targetPc?.resistances_json ?? [];
-          immunities = targetPc?.immunities_json ?? [];
+          if (!targetPc) return json({ error: "Target PC not found" });
+          resistances = targetPc.resistances_json ?? [];
+          immunities = targetPc.immunities_json ?? [];
+          targetName = targetPc.name;
+        } else {
+          const inst = combatDal.getInstance(target_id);
+          if (!inst) return json({ error: "Target not found" });
+          resistances = inst.resistances_json ?? [];
+          immunities = inst.immunities_json ?? [];
+          vulnerabilities = inst.vulnerabilities_json ?? [];
+          targetName = inst.display_name;
         }
 
         const dmgResult = resolveDamage({
           damage_roll: damage_roll as number,
-          damage_bonus: damage_bonus as number,
+          damage_bonus: (damage_bonus as number) || 0,
           damage_type: damage_type as string,
           is_critical: is_critical ?? false,
           target_resistances: resistances,
           target_immunities: immunities,
+          target_vulnerabilities: vulnerabilities,
         });
 
         // Apply damage to target
+        let outcome: Record<string, unknown> = {};
         if (target_type === "npc_instance") {
-          const inst = combatDal.getInstance(target_id);
-          if (inst) {
-            const newHp = Math.max(0, inst.current_hp - dmgResult.final_damage);
-            combatDal.updateInstance(target_id, { current_hp: newHp, defeated: newHp === 0 });
-          }
+          const inst = combatDal.getInstance(target_id)!;
+          const newHp = Math.max(0, inst.current_hp - dmgResult.final_damage);
+          combatDal.updateInstance(target_id, { current_hp: newHp, defeated: newHp === 0 });
+          outcome = { hp: newHp, max_hp: inst.max_hp, defeated: newHp === 0 };
         } else {
-          const targetPc = pcDal.getById(target_id);
-          if (targetPc) {
-            const newHp = Math.max(0, targetPc.current_hp - dmgResult.final_damage);
-            pcDal.update(target_id, { current_hp: newHp });
-          }
+          const out = pcDal.applyDamage(target_id, dmgResult.final_damage, { critical: is_critical });
+          outcome = {
+            hp: out.pc.current_hp, max_hp: out.pc.max_hp, dropped_to_zero: out.dropped_to_zero,
+            died: out.died, concentration_dc: out.concentration_dc, notes: out.notes,
+          };
         }
 
         broadcast("combat_action_resolved", {
           type: "damage",
           target_id,
           target_type,
+          target: targetName,
           damage: dmgResult,
+          outcome,
         });
 
-        return json({ damage: dmgResult });
+        return json({ damage: dmgResult, outcome });
       }
 
       // ── POST /api/save ──

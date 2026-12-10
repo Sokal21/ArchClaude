@@ -290,4 +290,41 @@ describe("State MCP integration", () => {
     const text = (result.content as Array<{ type: string; text: string }>)[0].text;
     expect(text).toContain("combat_started");
   });
+  it("start_combat closes a leftover combat; advance_turn skips defeated monsters", async () => {
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    await client.callTool({ name: "start_combat", arguments: {} });
+    const second = text(await client.callTool({ name: "start_combat", arguments: {} }));
+    expect(second).toContain("Closed 1 combat");
+
+    const ids: number[] = [];
+    for (const name of ["Orc A", "Orc B"]) {
+      const t = text(await client.callTool({
+        name: "add_combatant",
+        arguments: { display_name: name, max_hp: 10, ac: 13, resistances: ["Fire"] },
+      }));
+      ids.push(Number(t.match(/ID: (\d+)/)![1]));
+    }
+    const pc = JSON.parse(text(await client.callTool({ name: "get_pc", arguments: { name: "TestHero" } })));
+    await client.callTool({
+      name: "set_initiative",
+      arguments: { order: [
+        { actor_kind: "pc", actor_id: pc.id, init: 20 },
+        { actor_kind: "npc_instance", actor_id: ids[0], init: 15 },
+        { actor_kind: "npc_instance", actor_id: ids[1], init: 10 },
+      ] },
+    });
+    await client.callTool({ name: "damage_combatant", arguments: { instance_id: ids[0], amount: 10 } });
+
+    const next = text(await client.callTool({ name: "advance_turn", arguments: {} }));
+    expect(next).toContain("Orc B");
+    expect(next).toContain("Skipped");
+
+    const dmg = text(await client.callTool({
+      name: "resolve_damage",
+      arguments: { damage_roll: 8, damage_bonus: 0, damage_type: "fire", target_name: "Orc B" },
+    }));
+    expect(dmg).toContain("4 damage");
+
+    await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
+  });
 });

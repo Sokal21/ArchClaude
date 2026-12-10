@@ -34,6 +34,9 @@ interface NPCInstanceRow {
   conditions_json: string | null;
   map_token_id: string | null;
   defeated: number;
+  resistances_json: string | null;
+  immunities_json: string | null;
+  vulnerabilities_json: string | null;
 }
 
 function rowToCombat(row: CombatRow): Combat {
@@ -51,6 +54,9 @@ function rowToInstance(row: NPCInstanceRow): NPCInstance {
     ...row,
     conditions_json: fromJson<string[]>(row.conditions_json),
     defeated: toBool(row.defeated),
+    resistances_json: fromJson<string[]>(row.resistances_json),
+    immunities_json: fromJson<string[]>(row.immunities_json),
+    vulnerabilities_json: fromJson<string[]>(row.vulnerabilities_json),
   };
 }
 
@@ -64,6 +70,13 @@ export class CombatDAL {
       .prepare("SELECT * FROM combats WHERE id = ?")
       .get(id) as CombatRow | undefined;
     return row ? rowToCombat(row) : undefined;
+  }
+
+  /** Ends every open combat (used before starting a new one). Returns how many. */
+  endAllActive(outcome: string): number {
+    return this.db
+      .prepare("UPDATE combats SET ended_at = datetime('now'), outcome = ? WHERE ended_at IS NULL")
+      .run(outcome).changes;
   }
 
   getActive(): Combat | undefined {
@@ -178,11 +191,15 @@ export class CombatDAL {
     max_hp: number;
     current_hp: number;
     ac: number;
+    resistances?: string[];
+    immunities?: string[];
+    vulnerabilities?: string[];
   }): NPCInstance {
     const info = this.db
       .prepare(
-        `INSERT INTO npc_instances (combat_id, npc_id, template_key, display_name, max_hp, current_hp, ac)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO npc_instances (combat_id, npc_id, template_key, display_name, max_hp, current_hp, ac,
+         resistances_json, immunities_json, vulnerabilities_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         data.combat_id,
@@ -192,6 +209,9 @@ export class CombatDAL {
         data.max_hp,
         data.current_hp,
         data.ac,
+        toJson(data.resistances?.map((r) => r.toLowerCase())),
+        toJson(data.immunities?.map((r) => r.toLowerCase())),
+        toJson(data.vulnerabilities?.map((r) => r.toLowerCase())),
       );
     return this.getInstance(info.lastInsertRowid as number)!;
   }

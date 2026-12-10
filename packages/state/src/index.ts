@@ -18,7 +18,7 @@ export { evaluateSeeds } from "./seed-evaluator.js";
 // DAL modules
 export { CampaignDAL } from "./dal/campaign.js";
 export { SessionDAL } from "./dal/sessions.js";
-export { PCDAL } from "./dal/pcs.js";
+export { PCDAL, type DamageOutcome } from "./dal/pcs.js";
 export { NPCDAL } from "./dal/npcs.js";
 export { CombatDAL } from "./dal/combats.js";
 export { LocationDAL } from "./dal/locations.js";
@@ -37,6 +37,6 @@ export { PCEquipmentDAL } from "./dal/pc-equipment.js";
 export {
   abilityModifier, getAbilityMod, getAbilityScore,
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
-  parseConditions, hasAttackDisadvantage, hasAttacksAgainstAdvantage,
+  parseConditions, hasAttackDisadvantage, hasAttacksAgainstAdvantage, exhaustionLevel,
   CONDITION_EFFECTS, SKILL_ABILITIES,
 } from "./rules-calculator.js";
