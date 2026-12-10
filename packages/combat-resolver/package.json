@@ -9,13 +9,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@archclaude/hub": "workspace:*",
     "@archclaude/shared": "workspace:*",
-    "@archclaude/state": "workspace:*",
-    "ws": "^8.18.0"
+    "@archclaude/state": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/ws": "^8.18.0",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0"
   }

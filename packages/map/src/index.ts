@@ -5,18 +5,20 @@
  *
  * Owns spatial battle map state. Runs both:
  * 1. MCP stdio transport (for Claude tool calls)
- * 2. WebSocket server on port 3100 (for the map renderer / TV display)
+ * 2. Publishes map/narration events to the event hub on port 3100 (TV display,
+ *    Player UI). Joins the hub `pnpm play` started, or hosts one itself.
  *
  * Usage:
  *   archclaude-map-mcp [--port 3100] [--campaign /path/to/campaign]
  */
 
-import { join } from "node:path";
-import { resolveCampaignDir } from "@archclaude/shared";
+import { join, dirname } from "node:path";
+import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
+import { connectOrHost, getOrCreateHubToken, type HubMessage } from "@archclaude/hub";
+import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { WebSocketServer, WebSocket } from "ws";
 import { z } from "zod";
 import { MapStore } from "./map-store.js";
 import type { MapEvent, AoeShape, TokenSize, TerrainType, CoverType } from "./types.js";
@@ -34,130 +36,47 @@ function getArgs(): { port: number; campaignDir?: string } {
 async function main() {
   const { port, campaignDir } = getArgs();
 
-  // Open the campaign DB (used for action queue writes + broadcast reads)
+  // Open the campaign DB (read-only use: broadcast_initiative / party status)
   let campaignDb: InstanceType<typeof Database> | null = null;
-  let actionQueueInsert: ((playerId: string, actionType: string, payloadJson: string, submittedAt: string) => void) | null = null;
   if (campaignDir) {
     try {
       campaignDb = new Database(join(campaignDir, "campaign.db"));
       campaignDb.pragma("journal_mode = WAL");
-      const stmt = campaignDb.prepare(
-        "INSERT INTO action_queue (player_id, action_type, payload_json, submitted_at) VALUES (?, ?, ?, ?)",
-      );
-      actionQueueInsert = (playerId, actionType, payloadJson, submittedAt) => {
-        stmt.run(playerId, actionType, payloadJson, submittedAt);
-      };
-      console.error("Campaign DB connected (action queue + broadcast reads).");
+      console.error("Campaign DB connected (broadcast reads).");
     } catch {
-      console.error("Warning: Could not open campaign DB. Action queue and DB-backed broadcasts unavailable.");
+      console.error("Warning: Could not open campaign DB. DB-backed broadcasts unavailable.");
     }
   }
 
-  /** Route an incoming WebSocket message to the action queue. */
-  function enqueueAction(playerId: string, actionType: string, payload: Record<string, unknown>): void {
-    if (actionQueueInsert) {
-      actionQueueInsert(playerId, actionType, JSON.stringify(payload), new Date().toISOString());
-    }
-  }
-
-  // WebSocket server for the renderer
-  const wss = new WebSocketServer({ port });
-  const clients = new Set<WebSocket>();
-
-  wss.on("connection", (ws) => {
-    clients.add(ws);
-    ws.on("close", () => clients.delete(ws));
-
-    // Handle incoming messages from Player UI / TV Display
-    ws.on("message", (data) => {
-      try {
-        const msg = JSON.parse(data.toString()) as {
-          type: string;
-          payload: Record<string, unknown>;
-        };
-
-        switch (msg.type) {
-          case "pc_action_submitted":
-            enqueueAction(
-              (msg.payload.player_id as string) ?? "unknown",
-              (msg.payload.action as string) ?? "other",
-              msg.payload,
-            );
-            // Also broadcast to other clients (TV display can show pending action)
-            broadcastEvent({
-              type: "player_action_submitted",
-              timestamp: new Date().toISOString(),
-              payload: msg.payload,
-            });
-            break;
-
-          case "pc_say":
-            enqueueAction(
-              (msg.payload.player_id as string) ?? "unknown",
-              "say",
-              msg.payload,
-            );
-            break;
-
-          case "pc_roll":
-            enqueueAction(
-              (msg.payload.player_id as string) ?? "unknown",
-              "roll",
-              msg.payload,
-            );
-            break;
-
-          case "pc_click_move":
-            enqueueAction(
-              (msg.payload.actor_kind as string) ?? "unknown",
-              "move",
-              msg.payload,
-            );
-            break;
-
-          // DM injections
-          case "dm_inject_public":
-          case "dm_inject_secret":
-          case "dm_inject_override":
-          case "dm_inject_seed":
-            enqueueAction("dm", "dm_inject", {
-              inject_type: msg.type.replace("dm_inject_", ""),
-              ...msg.payload,
-            });
-            break;
-        }
-      } catch {
-        // Ignore malformed messages
-      }
-    });
-
-    // Send current map state on connect
-    const map = store.getMap();
-    if (map) {
-      ws.send(JSON.stringify({
-        type: "map_sync",
-        timestamp: new Date().toISOString(),
-        payload: {
-          id: map.id,
-          name: map.name,
-          width: map.width,
-          height: map.height,
-          cell_size: map.cell_size,
-          terrain: Array.from(map.terrain.values()),
-          tokens: Array.from(map.tokens.values()),
-        },
-      }));
-    }
+  // Join the event hub (started by `pnpm play`), or host it if none is running.
+  // The map only publishes; player input reaches Claude through the combat
+  // resolver's action queue, never through this socket.
+  const repoRoot = findRepoRoot(dirname(fileURLToPath(import.meta.url))) ?? process.cwd();
+  const hub = await connectOrHost({
+    port,
+    token: getOrCreateHubToken(repoRoot),
+    onSync: () => sendMapSync(),
   });
 
-  // Event emitter broadcasts to all WS clients
+  function sendMapSync(): void {
+    const map = store.getMap();
+    if (!map) return;
+    hub.publish({
+      type: "map_sync",
+      payload: {
+        id: map.id,
+        name: map.name,
+        width: map.width,
+        height: map.height,
+        cell_size: map.cell_size,
+        terrain: Array.from(map.terrain.values()),
+        tokens: Array.from(map.tokens.values()),
+      },
+    });
+  }
+
   function broadcastEvent(event: MapEvent): void {
-    const msg = JSON.stringify(event);
-    for (const client of clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(msg);
-      }
-    }
+    hub.publish(event as unknown as HubMessage);
   }
 
   const store = new MapStore(broadcastEvent);
@@ -525,11 +444,10 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  console.error(`Map MCP server running. WebSocket on port ${port}.`);
+  console.error(`Map MCP server running (event hub ${hub.mode()} on port ${port}).`);
 
   process.on("SIGINT", () => {
-    wss.close();
-    process.exit(0);
+    void hub.close().then(() => process.exit(0));
   });
 }
 

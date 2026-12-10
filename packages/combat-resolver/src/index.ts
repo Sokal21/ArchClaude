@@ -22,8 +22,7 @@
  */
 
 import { createServer } from "node:http";
-import { resolve } from "node:path";
-import { WebSocket } from "ws";
+import { dirname } from "node:path";
 import {
   CampaignDB, migrate,
   PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL,
@@ -32,7 +31,9 @@ import {
   CONDITION_EFFECTS, SKILL_ABILITIES,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
-import { resolveCampaignDir } from "@archclaude/shared";
+import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
+import { connectOrHost, getOrCreateHubToken } from "@archclaude/hub";
+import { fileURLToPath } from "node:url";
 
 function getArgs() {
   const args = process.argv.slice(2);
@@ -58,19 +59,12 @@ async function main() {
   const queueDal = new ActionQueueDAL(db.db);
   const eventDal = new EventDAL(db.db);
 
-  // Connect to map WebSocket to broadcast results
-  let mapWs: WebSocket | null = null;
-  function connectWs() {
-    mapWs = new WebSocket(`ws://localhost:${wsPort}`);
-    mapWs.on("close", () => setTimeout(connectWs, 3000));
-    mapWs.on("error", () => mapWs?.close());
-  }
-  connectWs();
+  // Publish results to the event hub (TV display + Player UI)
+  const repoRoot = findRepoRoot(dirname(fileURLToPath(import.meta.url))) ?? process.cwd();
+  const hub = await connectOrHost({ port: wsPort, token: getOrCreateHubToken(repoRoot) });
 
   function broadcast(type: string, payload: Record<string, unknown>) {
-    if (mapWs?.readyState === WebSocket.OPEN) {
-      mapWs.send(JSON.stringify({ type, timestamp: new Date().toISOString(), payload }));
-    }
+    hub.publish({ type, payload });
   }
 
   // HTTP server
@@ -423,7 +417,7 @@ async function main() {
 
   process.on("SIGINT", () => {
     db.close();
-    mapWs?.close();
+    void hub.close();
     server.close();
     process.exit(0);
   });

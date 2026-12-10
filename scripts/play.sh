@@ -36,7 +36,7 @@ if [ ! -f "$CAMPAIGN/campaign.db" ]; then
 fi
 
 # Check build
-if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ]; then
+if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ] || [ ! -f "$PROJECT_ROOT/packages/hub/dist/cli.js" ]; then
   echo "Packages not built. Building..."
   cd "$PROJECT_ROOT" && pnpm build
   echo ""
@@ -58,6 +58,12 @@ trap cleanup EXIT INT TERM
 # Start services
 echo "Starting services..."
 echo ""
+
+# 0. Event hub (port 3100) — every screen listens here; survives Claude Code restarts
+node "$PROJECT_ROOT/packages/hub/dist/cli.js" --port 3100 &
+PIDS+=($!)
+echo "  ✓ Event hub             → ws://localhost:3100"
+sleep 0.3
 
 # 1. Combat Resolver API (port 3500)
 node "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" --campaign "$CAMPAIGN" --port 3500 &

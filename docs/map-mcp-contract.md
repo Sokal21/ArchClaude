@@ -170,3 +170,12 @@ The Map MCP does NOT write to the campaign database. The Combat Director bridges
 4. `end_combat` (state MCP) → `save_map` (map MCP)
 
 The map MCP emits events; the TV display subscribes.
+
+## Event hub (port 3100)
+
+The WebSocket on port 3100 is owned by `@archclaude/hub`, not by the map MCP.
+
+- `pnpm play` starts the hub, so the TV display and Player UI keep working while Claude Code restarts.
+- The map MCP and the combat resolver are **publishers**: they connect with `?token=<.archclaude/hub-token>` and the hub relays what they send to every other client. If no hub is running, whichever starts first hosts one in-process.
+- Browsers are **viewers**: they connect without a token and only receive. The hub ignores anything they send, so nobody on the LAN can fake narration or inject text into Claude's queue through this socket. Player input goes through the combat resolver's HTTP API.
+- Late joiners get the latest `initiative_update` / `party_status_update` and the last 30 narration/action events replayed, and the hub sends publishers a `sync_request` so the map MCP resends `map_sync`.

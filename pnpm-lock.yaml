@@ -61,12 +61,31 @@ importers:
 
   packages/combat-resolver:
     dependencies:
+      '@archclaude/hub':
+        specifier: workspace:*
+        version: link:../hub
       '@archclaude/shared':
         specifier: workspace:*
         version: link:../shared
       '@archclaude/state':
         specifier: workspace:*
         version: link:../state
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.4(@types/node@22.19.17)
+
+  packages/hub:
+    dependencies:
+      '@archclaude/shared':
+        specifier: workspace:*
+        version: link:../shared
       ws:
         specifier: ^8.18.0
         version: 8.20.0
@@ -86,15 +105,15 @@ importers:
 
   packages/map:
     dependencies:
+      '@archclaude/hub':
+        specifier: workspace:*
+        version: link:../hub
       '@archclaude/shared':
         specifier: workspace:*
         version: link:../shared
       better-sqlite3:
         specifier: ^11.10.0
         version: 11.10.0
-      ws:
-        specifier: ^8.18.0
-        version: 8.20.0
       zod:
         specifier: ^4.4.2
         version: 4.4.2
@@ -108,9 +127,6 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.17
-      '@types/ws':
-        specifier: ^8.18.0
-        version: 8.18.1
       typescript:
         specifier: ^5.8.0
         version: 5.9.3
@@ -1899,7 +1915,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 25.6.0
+      '@types/node': 22.19.17
 
   '@types/chai@5.2.3':
     dependencies:
