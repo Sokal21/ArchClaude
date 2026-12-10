@@ -52,6 +52,8 @@ function rowToPC(row: PCRow): PC {
   };
 }
 
+const LONG_REST_CLEARS = new Set(["unconscious", "stable", "dying"]);
+
 export class PCDAL {
   constructor(private db: Database) {}
 
@@ -127,9 +129,12 @@ export class PCDAL {
       "max_hp", "current_hp", "temp_hp", "ac", "initiative_bonus",
       "speed_walk", "speed_fly", "speed_swim", "dossier_file",
       "voice_profile", "notes",
+      "str", "dex", "con", "int", "wis", "cha", "proficiency_bonus",
+      "death_save_successes", "death_save_failures", "concentrating_on",
     ];
 
     for (const key of simple) {
+      // concentrating_on may be explicitly set to null to clear it
       if (fields[key] !== undefined) {
         sets.push(`${key} = ?`);
         values.push(fields[key]);
@@ -192,7 +197,11 @@ export class PCDAL {
       temp_hp: 0,
       death_save_successes: 0,
       death_save_failures: 0,
-      conditions_json: [], // clear all conditions
+      // 5e: a long rest doesn't cure conditions in general. Only drop the
+      // ones tied to being at 0 HP, since HP is restored.
+      conditions_json: (pc.conditions_json ?? []).filter(
+        (c) => !LONG_REST_CLEARS.has(c.split(":")[0].toLowerCase()),
+      ),
       concentrating_on: null,
     };
 
@@ -225,8 +234,8 @@ export class PCDAL {
 
     for (const condition of pc.conditions_json) {
       const parts = condition.split(":");
-      if (parts.length === 2) {
-        const duration = parseInt(parts[1], 10);
+      const duration = parts.length === 2 ? Number(parts[1]) : NaN;
+      if (Number.isInteger(duration)) {
         if (duration <= 1) {
           removed.push(parts[0]);
         } else {

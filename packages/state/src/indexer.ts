@@ -24,6 +24,8 @@ import { LocationDAL } from "./dal/locations.js";
 import { SessionDAL } from "./dal/sessions.js";
 import { PCDAL } from "./dal/pcs.js";
 import { MemoryDAL } from "./dal/memory.js";
+import { PCEquipmentDAL } from "./dal/pc-equipment.js";
+import { parsePCSheet } from "./pc-sheet-parser.js";
 import type { MemoryKind, NPCStatus, LocationType, LocationStatus } from "@archclaude/shared";
 
 interface IndexResult {
@@ -210,25 +212,7 @@ export function indexCampaign(campaignDb: CampaignDB): IndexResult {
 
         // Sync character frontmatter to PCs table
         if (contentDir === "characters" && frontmatter.name) {
-          const existing = pcDal.getByName(frontmatter.name as string);
-          const pcData = {
-            name: frontmatter.name as string,
-            player_name: frontmatter.player_name as string | undefined,
-            class: frontmatter.class as string | undefined,
-            subclass: frontmatter.subclass as string | undefined,
-            level: (frontmatter.level as number) ?? 1,
-            max_hp: (frontmatter.max_hp as number) ?? 10,
-            current_hp: (frontmatter.current_hp as number) ?? (frontmatter.max_hp as number) ?? 10,
-            ac: (frontmatter.ac as number) ?? 10,
-            initiative_bonus: frontmatter.initiative_bonus as number | undefined,
-            speed_walk: frontmatter.speed_walk as number | undefined,
-            dossier_file: relPath,
-          };
-          if (existing) {
-            pcDal.update(existing.id, { ...pcData });
-          } else {
-            pcDal.create(pcData);
-          }
+          syncPC(campaignDb, pcDal, frontmatter, body, relPath);
         }
 
         // Index body into memory chunks
@@ -259,4 +243,66 @@ export function indexCampaign(campaignDb: CampaignDB): IndexResult {
   }
 
   return result;
+}
+
+/**
+ * Upserts a PC from its dossier. Sheet fields (stats, max HP, AC, saves,
+ * skills) follow the file; live play state (current HP, temp HP, conditions,
+ * spent spell slots, death saves) is only seeded on creation and never
+ * overwritten by a reindex, so damage carries across sessions.
+ */
+function syncPC(
+  campaignDb: CampaignDB,
+  pcDal: PCDAL,
+  fm: Record<string, unknown>,
+  body: string,
+  relPath: string,
+): void {
+  const sheet = parsePCSheet(fm, body);
+  const maxHp = (fm.max_hp as number) ?? 10;
+  const existing = pcDal.getByName(fm.name as string);
+
+  const pc =
+    existing ??
+    pcDal.create({
+      name: fm.name as string,
+      level: (fm.level as number) ?? 1,
+      max_hp: maxHp,
+      current_hp: (fm.current_hp as number) ?? maxHp,
+      ac: (fm.ac as number) ?? 10,
+    });
+
+  let spellSlots = pc.spell_slots_json ?? undefined;
+  if (sheet.spell_slots_max) {
+    const current: Record<string, number> = {};
+    for (const [lvl, max] of Object.entries(sheet.spell_slots_max)) {
+      const prev = existing ? pc.spell_slots_json?.current?.[lvl] : undefined;
+      current[lvl] = Math.min(prev ?? max, max);
+    }
+    spellSlots = { max: sheet.spell_slots_max, current };
+  }
+
+  pcDal.update(pc.id, {
+    player_name: fm.player_name as string | undefined,
+    class: fm.class as string | undefined,
+    subclass: fm.subclass as string | undefined,
+    level: (fm.level as number) ?? 1,
+    max_hp: maxHp,
+    current_hp: Math.min(pc.current_hp, maxHp),
+    ac: (fm.ac as number) ?? 10,
+    initiative_bonus: fm.initiative_bonus as number | undefined,
+    speed_walk: fm.speed_walk as number | undefined,
+    dossier_file: relPath,
+    proficiency_bonus: sheet.proficiency_bonus,
+    ...sheet.abilities,
+    saves_json: sheet.saves,
+    resistances_json: sheet.resistances,
+    immunities_json: sheet.immunities,
+    senses_json: sheet.senses,
+    spell_slots_json: spellSlots,
+  });
+
+  const equip = new PCEquipmentDAL(campaignDb.db);
+  for (const ab of sheet.save_proficiencies) equip.addSaveProficiency(pc.id, ab);
+  for (const s of sheet.skills) equip.addSkill(pc.id, s.skill, s.ability, s.proficient);
 }
