@@ -1,137 +1,57 @@
-# ArchClaude v2 — Implementation Status
+# ArchClaude — Implementation Status
 
-> Current state of the v2 plan. Use this to resume work in a new session.
+> Where the project stands. Use this to resume work in a new session.
+> Open work lives in beads: `bd ready`, `bd list --status=open`.
 
----
+## Done
 
-## What's done
+- **Core (v1, Phases 0–5):** monorepo, SQLite DAL, markdown indexer, Campaign State MCP, Bestiary MCP, Map MCP, TV display, Player UI, starter campaign "The Hollow Wood".
+- **v2 Phases 1–4:** MCP wiring, campaign init/reindex/check CLI, death saves / rests / concentration, integration tests, Player UI action queue, Metabase dashboard (`docs/metabase-setup.md`).
+- **Combat resolver** (`packages/combat-resolver`, :3500): the Player UI resolves attacks, damage, saves, checks and spells over HTTP. Every roll it applies is queued as `resolved_<type>` so Claude narrates it without applying it twice.
+- **Audit fixes (Dec 2026):**
+  - PC sheets: ability scores, saves, skills/expertise, senses, resistances and spell slots are parsed from `characters/*.md`; reindexing keeps live HP and spent slots.
+  - Claude Code loads the skills from `.claude/skills/`; `CLAUDE.md` routes play requests to `dm-orchestrator`.
+  - Portable `.mcp.json`; every service picks the campaign the same way (`--campaign` → env → `.archclaude/active-campaign` written by `pnpm play <dir>` → starter campaign).
+  - Atomic migrations (`BEGIN IMMEDIATE`).
+  - Event hub (`packages/hub`, :3100) started by `pnpm play`; publishers authenticate with a local token, browsers only receive. Resolver results now reach the TV and Player UI.
+  - Table PIN on every write to the resolver.
+  - 5e rules: invisible, prone by range, auto-crits, adv/dis with two d20s, restrained/poisoned/frightened, exhaustion; shared damage rules (temp HP, unconscious, massive damage, death save failures, concentration DC); monster resistances.
+  - Event log covers every state-changing tool.
+  - `list_maps` / `load_map`; `/api/spell`; tolerant `recall_memory`.
+  - eslint + GitHub Actions CI.
 
-### v1 (Phases 0–5) — Architecture built
-- 9 packages, 3 MCP servers, 8 skills, starter campaign
-- 51 unit tests passing, all packages build clean
-- See git log for full history
+## Pending
 
-### v2 Phase 1A — MCP wiring + path resolution (DONE)
-- Created `.claude/settings.json` with state-mcp, bestiary, map configs
-- Fixed `path.resolve()` in all 3 MCP server entry points
-- Commit: `0143588`
+See beads. The main ones:
 
-### v2 Phase 1B — Campaign initialization fixes (DONE)
-- Indexer now creates PC records from `characters/*.md` frontmatter
-- Created `packages/state/src/seed-secret-loader.ts` — imports seeds.json + secrets.md
-- `archclaude init` now auto-indexes content + loads seeds/secrets
-- Added `archclaude reindex <folder>` CLI command
-- Starter campaign DB verified: 3 PCs, 2 NPCs, 3 locations, 4 seeds, 4 secrets, 35 memory chunks
-- Commit: `0143588`
+- **Real playtest session** end to end (no full session with combat has been played yet).
+- **HTTPS for phone voice input:** browsers only allow Speech Recognition on HTTPS or localhost.
+- **Voice package** (`packages/voice`) is a stub: `stt_bridge.py` doesn't exist and nothing starts it. Browser speech recognition in the Player UI is the working voice path.
+- **Per-player identity:** the table PIN keeps outsiders out, but any player can pick any PC.
 
-### v2 Phase 2C — D&D rules enforcement (DONE)
-- Migration 0002: death_save_successes, death_save_failures, concentrating_on on pcs table
-- PC DAL: recordDeathSave, resetDeathSaves, longRest, shortRest, tickConditions
-- 6 new MCP tools: record_death_save, reset_death_saves, long_rest, short_rest, tick_conditions, set_concentration
-- Commit: `9c5803a`
-
----
-
-### v2 Phase 1C — Integration tests (DONE)
-- 24 integration tests across 3 MCP servers (state-mcp: 13, map: 5, bestiary: 6)
-- Spawn real server processes, connect via StdioClientTransport, call tools, assert results
-- Total test count: 75 (was 51)
-- Commit: `3a674fd`
-
-### v2 Phase 1D — Bestiary auto-cache (DONE)
-- Auto-pulls SRD cache on first start instead of hard-exiting
-- Commit: `4cd536d`
-
-### v2 Phase 2A-B — Skill prompt hardening (DONE)
-- DM Orchestrator rewritten with mandatory tool usage, explicit command→tool mapping, session checklists
-- Combat Director rewritten with death save protocol, concentration saves, condition ticking
-- Commit: `4cd536d`
-
-### v2 Phase 2D — Session readiness check (DONE)
-- `archclaude check <folder>` — 9 checks, all passing on starter campaign
-- Commit: `4cd536d`
-
-### Codebase modernization (DONE)
-- Migrated 55 `server.tool()` → `server.registerTool()` across all 3 MCP servers
-- Commit: `3232265`
-
-### v2 Phase 3 — Player UI Integration (DONE)
-- Migration 0003: action_queue table
-- ActionQueueDAL: enqueue, dequeue, peek, listPending, markProcessed, clearProcessed
-- 5 MCP tools: get_pending_actions, dequeue_action, submit_action, mark_action_processed, clear_processed_actions
-- Map WebSocket now handles incoming player/DM events and routes to action queue
-- Commit: `6bb27e1`
-
-### v2 Phase 4 — Metabase Dashboard (DONE)
-- SRD JSON → SQLite import script (322 monsters, 319 spells, 15 conditions)
-- Docker Compose for Metabase on port 3007
-- Two data sources: campaign.db (live) + bestiary.db (static)
-- Full setup guide at docs/metabase-setup.md
-- Commit: `ef0ec24`
-
----
-
-## What's pending
-
-### v2 Phase 5 — Data Quality
-- Bestiary search tests + CR normalization
-- Runtime dependency checks for voice service
-- Graceful degradation for map MCP WebSocket port conflicts
-
-### v2 Phase 6 — Voice
-- Create `stt_bridge.py` for mic→faster-whisper pipeline
-- Fix TTS platform detection (macOS: `afplay`, Linux: `aplay`, cross-platform: `ffplay`)
-- Audio dependency checks
-
-### Future ideas
-- CI/CD pipeline (GitHub Actions for build + test)
-- Campaign export/import (zip a campaign folder for sharing)
-- Multi-campaign management CLI
-- Per-player phone view (read-only character sheet over LAN)
-- Undo/replay tooling surfaced in Player UI
-
----
-
-## Architecture Overview
+## Architecture
 
 ```
 archclaude/
 ├── packages/
-│   ├── shared/         # Types, events, campaign layout constants
-│   ├── state/          # SQLite DAL (14 tables), indexer, entity tagger, query rewrite, secret filter, seed evaluator
-│   ├── state-mcp/      # Campaign State MCP (41+ tools) — the main data interface for Claude
-│   ├── bestiary/       # Bestiary MCP (Open5e SRD cache, monster/spell/condition search)
-│   ├── map/            # Map MCP (spatial engine, WebSocket on port 3100)
-│   ├── cli/            # `archclaude init|doctor|reindex`
-│   ├── voice/          # STT/TTS bridge (STUB — not functional)
-│   ├── tv-display/     # Canvas battle map + HUD (port 3200)
-│   └── player-ui/      # Action composer + DM injection (port 3400)
-├── .claude/skills/     # SKILL.md files (loaded by Claude Code)
-│   ├── dm-orchestrator/    # The brain — mode detection, session flow
-│   ├── combat-director/    # Combat loop, monster tactics, round management
-│   ├── encounter-builder/  # Encounter design with XP budgets
-│   ├── bestiary/           # Token-efficient monster lookup
-│   ├── lore-memory/        # FTS recall, secret handling
-│   ├── campaign-import/    # Structured markdown from DM notes
-│   ├── recap-generator/    # Cinematic cold-open narrations
-│   └── session-summary/    # Structured session writeups
-��── examples/
-│   └── starter-campaign/   # "The Hollow Wood" — ready to play
+│   ├── shared/           Types, events, campaign layout, campaign-dir resolver
+│   ├── state/            SQLite DAL, migrations, indexer, rules calculator
+│   ├── state-mcp/        Campaign State MCP (~75 tools) — Claude's main interface
+│   ├── bestiary/         Bestiary MCP (Open5e SRD cache + homebrew)
+│   ├── map/              Map MCP (spatial engine); publishes to the hub
+│   ├── hub/              Event hub WebSocket on :3100
+│   ├── combat-resolver/  HTTP API on :3500 for the Player UI
+│   ├── cli/              archclaude init | doctor | reindex | check
+│   ├── tv-display/       Battle map + narration for the TV (:3200)
+│   ├── player-ui/        Phone UI for players (:3400)
+│   └── voice/            STT/TTS bridge (stub)
+├── .claude/skills/       DM skills loaded by Claude Code
+├── examples/starter-campaign/
 └── docs/
-    ├── campaign-state-schema.md
-    ├── map-mcp-contract.md
-    ├── mcp-setup.md
-    └── implementation-roadmap.md
 ```
 
 ## Key decisions
-- **No event bus** — SQLite action queue + MCP polling matches Claude's request/response pattern
-- **No rules engine** — Claude adjudicates via skill prompts; code only tracks mechanical state
-- **No custom parser** — Claude parses /dm, /action, /roll commands through skill prompts
-- **Voice deferred** — text-only first, voice layers on top once core loop works
 
-## How to resume
-1. `pnpm build && pnpm test` — verify everything still works
-2. Check `bd ready` for open beads issues
-3. Pick up the highest-priority pending item from this doc
-4. The v2 plan file is also at `.claude/plans/wise-inventing-kernighan.md`
+- **Claude is the DM; code tracks state.** Narration, tactics and adjudication live in the skills. Code does the math that must be exact (modifiers, damage rules, slots) and stores everything.
+- **Claude runs when the DM prompts it.** Player input waits in the SQLite action queue until the DM says "continue".
+- **The hub is not a command channel.** Only the map MCP and resolver can publish; player input goes through the resolver's PIN-protected HTTP API.

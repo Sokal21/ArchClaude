@@ -1,0 +1,105 @@
+# ArchClaude
+
+An AI Dungeon Master for in-person D&D 5e. Claude, running in Claude Code, narrates, voices NPCs, runs monsters and adjudicates. The campaign's mechanical state (HP, conditions, initiative, quests, memory) lives in a SQLite database Claude reaches through MCP servers. A TV shows the map and narration; players act from their phones.
+
+## How a session works
+
+```
+ Players' phones ──HTTP + PIN──▶ Combat resolver :3500 ──▶ campaign.db ◀── Campaign State MCP ◀── Claude Code
+   (Player UI :3400)                    │                      ▲                                  (the DM)
+                                        ▼                      │                                     │
+ TV display :3200 ◀──────────── Event hub :3100 ◀──────── Map MCP ◀───────────────────────────────────┘
+```
+
+1. Players roll real dice and enter the results in the Player UI. Attacks, saves, checks and damage are resolved with the PC's real modifiers and applied right away; spells and free actions are queued.
+2. The human DM types "continue" in Claude Code. Claude reads the queue, narrates what happened, runs the monsters and updates the state through MCP tools.
+3. Narration, initiative, HP and the battle map appear on the TV and the phones.
+
+## Quick start
+
+Requirements: Node 20+, pnpm 10, Claude Code.
+
+```bash
+pnpm install
+pnpm build
+pnpm play                      # or: pnpm play ./path/to/your-campaign
+```
+
+`pnpm play` starts the event hub, the combat resolver, the Player UI and the TV display, and prints the phone URL and the **table PIN**. Then, in another terminal:
+
+```bash
+claude                         # in this repo; the MCP servers start automatically
+> Start a D&D session
+```
+
+Open `http://localhost:3200` on the TV and the printed LAN URL (`http://<your-ip>:3400`) on each phone. Players enter the PIN once.
+
+The first time, Claude Code asks you to approve the three project MCP servers in `.mcp.json`. If the archclaude tools are missing, run `pnpm build` and `/mcp` to reconnect.
+
+## Campaigns
+
+A campaign is a folder of markdown files plus a `campaign.db` the tools generate:
+
+```
+my-campaign/
+├── campaign.json
+├── characters/*.md   PCs: frontmatter (max_hp, ac, saves, resistances, spell_slots…) + ability table + skills
+├── npcs/*.md
+├── locations/*.md
+├── lore/*.md
+├── sessions/         session summaries
+├── homebrew/         monsters.json, items.json
+├── seeds.json        foreshadowing
+└── secrets.md        DM-only secrets
+```
+
+```bash
+node packages/cli/dist/index.js init ./my-campaign     # create folders + DB
+node packages/cli/dist/index.js reindex ./my-campaign  # after editing markdown
+node packages/cli/dist/index.js check ./my-campaign    # session readiness check
+```
+
+See `examples/starter-campaign/` for a complete example, and `docs/campaign-state-schema.md` for the formats. The `campaign-import` skill can turn free-form notes into these files.
+
+Every service picks the campaign the same way: `--campaign` flag → `CAMPAIGN_DIR` env → the last `pnpm play <dir>` → the starter campaign. If you switch campaigns while Claude Code is open, run `/mcp` and reconnect the archclaude servers.
+
+## Packages
+
+| Package | What it does |
+|---|---|
+| `state` | SQLite DAL, migrations, markdown indexer, 5e rules calculator |
+| `state-mcp` | Campaign State MCP: sessions, PCs, combat, world, memory, events, rules |
+| `bestiary` | Bestiary MCP: SRD monsters, spells, conditions, equipment (Open5e cache) + homebrew |
+| `map` | Map MCP: grid, tokens, line of sight, AoE; publishes to the hub |
+| `hub` | WebSocket event hub on :3100 for the screens |
+| `combat-resolver` | HTTP API on :3500 used by the Player UI |
+| `player-ui` | Phone UI: pick PC, attack, cast, save, check, free actions, voice input |
+| `tv-display` | Battle map, initiative, party HP and narration log for the TV |
+| `cli` | `init`, `doctor`, `reindex`, `check` |
+| `shared` | Types, event catalog, campaign layout |
+| `voice` | STT/TTS bridge — **stub**, not wired in |
+
+DM behaviour lives in `.claude/skills/` (`dm-orchestrator`, `combat-director`, `encounter-builder`, `bestiary`, `lore-memory`, `campaign-import`, `recap-generator`, `session-summary`).
+
+## Security at the table
+
+Everything listens on your LAN.
+
+- The **table PIN** (in `.archclaude/table-pin`; delete it to rotate) is required for every write to the resolver.
+- The event hub only relays messages from the local map MCP and resolver, which authenticate with `.archclaude/hub-token`. Browsers can only listen.
+- There is no per-player login: anyone with the PIN can act as any PC.
+
+## Known limitations
+
+- Voice input on phones needs HTTPS. Browsers block Speech Recognition on plain `http://<lan-ip>`; it works on `localhost`.
+- The `voice` package (Whisper STT / ElevenLabs-Piper TTS) isn't functional yet.
+- Battle maps live in memory: use `save_map` / `load_map` to keep them across restarts.
+
+## Development
+
+```bash
+pnpm build && pnpm test      # ~130 tests
+pnpm lint && pnpm typecheck
+```
+
+Issues are tracked with [beads](https://github.com/steveyegge/beads) (`bd ready`). See `AGENTS.md` for the workflow and `docs/` for design docs: `campaign-state-schema.md`, `map-mcp-contract.md`, `mcp-setup.md`, `metabase-setup.md`, `implementation-roadmap.md`, `v2-status.md`.

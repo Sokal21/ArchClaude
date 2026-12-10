@@ -55,6 +55,14 @@ Markdown files are owned by the human DM. The system reads them, indexes them in
 
 ## 3. SQLite schema
 
+> Later migrations (see `packages/state/src/migrations/`):
+> - **0002** death saves and concentration on `pcs`
+> - **0003** `action_queue` (Player UI → Claude)
+> - **0004** ability scores and proficiency bonus on `pcs`; `pc_weapons`, `pc_armor`, `pc_skills`, `pc_save_proficiencies`
+> - **0005** `resistances_json`, `immunities_json`, `vulnerabilities_json` on `npc_instances`
+>
+> Migrations run atomically (`BEGIN IMMEDIATE`) at startup of state-mcp and the combat resolver.
+
 ```sql
 -- =========================================================================
 -- 3.1 Metadata & sessions
@@ -444,8 +452,8 @@ The **Map MCP** owns spatial state outside the DB. Positions, terrain, line-of-s
 2. **Schema migrations.** `schema_version` is a placeholder; need migration scripts as fields evolve.
 3. **Multi-combat sessions.** Schema already supports multiple `combats` per session; UI/orchestrator transition logic lives elsewhere.
 4. **Long rest mechanics.** Should `long_rest` events automatically reset spell slots and HP, or always require player confirmation? Probably player-confirmed via UI.
-5. **Death saves & PC death.** Not modeled here yet — needs `death_saves_json` on pcs and a `pc_died` flow.
-6. **Concentration tracking.** Not modeled. Worth adding `concentration_on_json` to pcs since concentration breaks are common combat events.
+5. **Death saves & PC death.** Done in migration 0002 (`death_save_successes`, `death_save_failures`). `PCDAL.applyDamage` handles 0 HP, massive damage and failures from damage at 0 HP; death is the `dead` condition.
+6. **Concentration tracking.** Done in migration 0002 (`concentrating_on`). `applyDamage` returns the CON save DC.
 7. **Party gold pool vs per-PC.** Modeled `inventory.owner_kind='party'` for shared treasure; need to confirm with the table how they handle currency.
 
 ---
