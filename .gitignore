@@ -31,3 +31,4 @@ dist/
 
 # Active campaign pointer written by `pnpm play`
 .archclaude/
+*.tsbuildinfo
