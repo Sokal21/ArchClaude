@@ -139,10 +139,31 @@ async function main() {
     return { content: [{ type: "text", text: "Map cleared." }] };
   });
 
-  server.registerTool("save_map", { description: "Save the current map to disk." }, async () => {
+  server.registerTool("save_map", { description: "Save the current map to disk (campaign maps/ folder). Maps live in memory, so save before ending a session if you want to resume the fight." }, async () => {
     const path = store.saveMap(campaignDir);
     return { content: [{ type: "text", text: path ? `Map saved to ${path}` : "No map or no campaign dir." }] };
   });
+
+  server.registerTool("list_maps", { description: "List saved maps (newest first) that load_map can restore." }, async () => {
+    const maps = store.listSavedMaps(campaignDir);
+    return { content: [{ type: "text", text: maps.length ? JSON.stringify(maps, null, 2) : "No saved maps." }] };
+  });
+
+  server.registerTool(
+    "load_map",
+    {
+      description: "Restore a saved map (terrain and tokens) as the active map and show it on every screen. Use after a restart or to resume a fight from a previous session.",
+      inputSchema: { id: z.string().describe("Map id from list_maps") },
+    },
+    async ({ id }) => {
+      try {
+        const map = store.loadMap(id, campaignDir);
+        return { content: [{ type: "text", text: `Loaded map "${map.name}" (${map.width}x${map.height}, ${map.tokens.size} tokens).` }] };
+      } catch (err) {
+        return { content: [{ type: "text", text: `ERROR: ${(err as Error).message}` }], isError: true };
+      }
+    },
+  );
 
   // ── Token tools ──
 

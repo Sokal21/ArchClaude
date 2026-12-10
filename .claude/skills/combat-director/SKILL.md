@@ -106,6 +106,7 @@ After ending: provide summary (rounds fought, damage dealt, who went down, notab
 - Call `apply_aoe(shape, origin_x, origin_y, size_ft)` for AoE spells
 - Call `query_in_range(from_token, 5)` to check opportunity attacks
 - Call `broadcast_narration`, `broadcast_initiative`, `broadcast_party_status` to update TV display
+- Maps live in memory: call `save_map` if a fight may continue later (session end, break). After a restart, `list_maps` + `load_map(id)` restores terrain and tokens on every screen.
 
 ## Rules
 

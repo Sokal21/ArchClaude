@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import type {
   BattleMap,
@@ -76,6 +76,49 @@ export class MapStore {
     const path = join(mapsDir, `${this.map.id}.json`);
     writeFileSync(path, JSON.stringify(this.serializeMap(), null, 2));
     return path;
+  }
+
+  /** Saved maps in <campaign>/maps, newest first. */
+  listSavedMaps(campaignDir?: string): { id: string; name: string; saved_at: string }[] {
+    if (!campaignDir) return [];
+    const mapsDir = join(campaignDir, "maps");
+    if (!existsSync(mapsDir)) return [];
+    return readdirSync(mapsDir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => {
+        const path = join(mapsDir, f);
+        let name = f.replace(/\.json$/, "");
+        try {
+          name = (JSON.parse(readFileSync(path, "utf-8")) as { name?: string }).name ?? name;
+        } catch { /* keep file name */ }
+        return { id: f.replace(/\.json$/, ""), name, saved_at: statSync(path).mtime.toISOString(), mtime: statSync(path).mtimeMs };
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+      .map(({ mtime: _m, ...rest }) => rest);
+  }
+
+  /** Replaces the active map with a saved one and syncs every screen. */
+  loadMap(id: string, campaignDir?: string): BattleMap {
+    if (!campaignDir) throw new Error("No campaign dir");
+    if (!/^[\w.-]+$/.test(id)) throw new Error(`Invalid map id "${id}"`);
+    const path = join(campaignDir, "maps", `${id}.json`);
+    if (!existsSync(path)) throw new Error(`No saved map "${id}"`);
+    const data = JSON.parse(readFileSync(path, "utf-8")) as {
+      id: string; name: string; width: number; height: number;
+      terrain?: TerrainCell[]; tokens?: MapToken[];
+    };
+    const map: BattleMap = {
+      id: data.id,
+      name: data.name,
+      width: data.width,
+      height: data.height,
+      cell_size: 5,
+      terrain: new Map((data.terrain ?? []).map((c) => [cellKey(c.x, c.y), c])),
+      tokens: new Map((data.tokens ?? []).map((t) => [t.id, t])),
+    };
+    this.map = map;
+    emit(this.emitter, "map_sync", this.serializeMap());
+    return map;
   }
 
   // ── Tokens ──
