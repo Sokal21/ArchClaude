@@ -28,7 +28,7 @@ import {
   PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL, SessionDAL,
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
   parseConditions, getAbilityMod,
-  CONDITION_EFFECTS, SKILL_ABILITIES,
+  CONDITION_EFFECTS, SKILL_ABILITIES, spellcastingStats,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
 import { resolveCampaignDir, findRepoRoot, EVENT_TYPES } from "@archclaude/shared";
@@ -433,6 +433,74 @@ async function main() {
 
         reportResolved({ type: "check", pc: pc_name, skill, result });
         return json({ check: result });
+      }
+
+      // ── POST /api/spell ──
+      // Spends the slot and computes spell attack / save DC; Claude resolves
+      // the effect (it gets the cast through the action queue).
+      if (path === "/api/spell" && req.method === "POST") {
+        const { pc_name, spell_name, level, target_id, target_type, attack_d20, effect_roll, notes } = body as {
+          pc_name: string; spell_name: string; level?: number;
+          target_id?: number; target_type?: "npc_instance" | "pc";
+          attack_d20?: number; effect_roll?: number; notes?: string;
+        };
+        const pc = pcDal.getByName(pc_name);
+        if (!pc) return json({ error: "PC not found" });
+        if (!spell_name) return json({ error: "spell_name is required" });
+
+        const slotLevel = Math.max(0, Math.floor(level ?? 0));
+        if (slotLevel > 0) {
+          const slots = pc.spell_slots_json;
+          const key = String(slotLevel);
+          const left = slots?.current?.[key] ?? 0;
+          if (!slots || left <= 0) return json({ error: `No level ${slotLevel} spell slots left` });
+          pcDal.update(pc.id, {
+            spell_slots_json: { max: slots.max, current: { ...slots.current, [key]: left - 1 } },
+          });
+        }
+
+        const casting = spellcastingStats(pc);
+        let targetName: string | undefined;
+        let targetAc: number | undefined;
+        if (target_id && target_type === "npc_instance") {
+          const inst = combatDal.getInstance(target_id);
+          targetName = inst?.display_name;
+          targetAc = inst?.ac;
+        } else if (target_id && target_type === "pc") {
+          const t = pcDal.getById(target_id);
+          targetName = t?.name;
+          targetAc = t?.ac;
+        }
+        const attack =
+          attack_d20 && casting
+            ? {
+                d20: attack_d20,
+                total: attack_d20 + casting.attack_bonus,
+                vs_ac: targetAc,
+                hit: targetAc === undefined ? undefined : attack_d20 === 20 || (attack_d20 !== 1 && attack_d20 + casting.attack_bonus >= targetAc),
+                critical: attack_d20 === 20,
+              }
+            : undefined;
+
+        const cast = {
+          pc: pc.name,
+          spell: spell_name,
+          slot_level: slotLevel,
+          target: targetName,
+          target_id, target_type,
+          spell_attack_bonus: casting?.attack_bonus,
+          spell_save_dc: casting?.save_dc,
+          attack,
+          effect_roll,
+          notes,
+          slots_left: pcDal.getById(pc.id)!.spell_slots_json?.current,
+        };
+        queueDal.enqueue({ player_id: pc.name, action_type: "spell", payload: cast });
+        broadcast("player_action_submitted", {
+          pc: pc.name, type: "spell",
+          description: `casts ${spell_name}${slotLevel ? ` (level ${slotLevel})` : ""}${targetName ? ` at ${targetName}` : ""}`,
+        });
+        return json({ queued: true, cast });
       }
 
       // ── POST /api/action/free ──

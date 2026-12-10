@@ -38,5 +38,5 @@ export {
   abilityModifier, getAbilityMod, getAbilityScore,
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
   parseConditions, hasAttackDisadvantage, hasAttacksAgainstAdvantage, exhaustionLevel,
-  CONDITION_EFFECTS, SKILL_ABILITIES,
+  CONDITION_EFFECTS, SKILL_ABILITIES, SPELLCASTING_ABILITY, spellcastingStats,
 } from "./rules-calculator.js";

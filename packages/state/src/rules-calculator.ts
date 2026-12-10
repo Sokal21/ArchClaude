@@ -419,6 +419,22 @@ const ABILITY_NAMES: Record<string, AbilityName> = {
   int: "int", intelligence: "int", wis: "wis", wisdom: "wis", cha: "cha", charisma: "cha",
 };
 
+/** Spellcasting ability by class (5e). Null for classes without spellcasting. */
+export const SPELLCASTING_ABILITY: Record<string, AbilityName> = {
+  wizard: "int", artificer: "int", "eldritch knight": "int", "arcane trickster": "int",
+  cleric: "wis", druid: "wis", ranger: "wis", monk: "wis",
+  bard: "cha", sorcerer: "cha", warlock: "cha", paladin: "cha",
+};
+
+/** Spell attack bonus and save DC for a PC, from class and ability scores. */
+export function spellcastingStats(pc: PC): { ability: AbilityName; attack_bonus: number; save_dc: number } | null {
+  const ability =
+    SPELLCASTING_ABILITY[(pc.subclass ?? "").toLowerCase()] ?? SPELLCASTING_ABILITY[(pc.class ?? "").toLowerCase()];
+  if (!ability) return null;
+  const mod = getAbilityMod(pc, ability);
+  return { ability, attack_bonus: mod + pc.proficiency_bonus, save_dc: 8 + mod + pc.proficiency_bonus };
+}
+
 export const SKILL_ABILITIES: Record<string, AbilityName> = {
   athletics: "str",
   acrobatics: "dex",

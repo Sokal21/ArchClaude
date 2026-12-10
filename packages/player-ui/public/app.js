@@ -208,20 +208,32 @@ async function submitDamage() {
 }
 
 async function submitSpell() {
-  // Spells are more complex — for now, queue as structured action for AI
+  // The resolver spends the slot and computes attack/DC; the AI DM resolves the effect.
   if (!selectedPc) return showToast("Select a PC first");
-  const spellName = document.getElementById("spell-name").value;
-  const level = document.getElementById("spell-level").value;
+  const spellName = document.getElementById("spell-name").value.trim();
+  if (!spellName) return showToast("Enter a spell name");
+  const level = parseInt(document.getElementById("spell-level").value) || 0;
   const target = parseTarget(document.getElementById("spell-target").value);
-  const rollValue = document.getElementById("spell-roll").value;
-  const effectValue = document.getElementById("spell-effect").value;
+  const attackD20 = parseInt(document.getElementById("spell-roll").value) || undefined;
+  const effectRoll = parseInt(document.getElementById("spell-effect").value) || undefined;
 
-  await api("/api/action/free", {
+  const result = await api("/api/spell", {
     pc_name: selectedPc.name,
-    description: `Casts ${spellName} (${level})${target ? ` at target ${target.target_type}:${target.target_id}` : ""}${rollValue ? `, spell attack/DC: ${rollValue}` : ""}${effectValue ? `, effect: ${effectValue}` : ""}`,
+    spell_name: spellName,
+    level,
+    target_id: target?.target_id,
+    target_type: target?.target_type,
+    attack_d20: attackD20,
+    effect_roll: effectRoll,
   });
+  if (!result || result.error) return showToast(result?.error ?? "Spell failed");
 
-  showResult(`${spellName} queued for AI DM to resolve.`);
+  const c = result.cast;
+  let msg = `${spellName} cast${c.slot_level ? ` (level ${c.slot_level} slot used)` : ""}.`;
+  if (c.attack) msg += ` Attack ${c.attack.total}${c.attack.vs_ac !== undefined ? ` vs AC ${c.attack.vs_ac}: ${c.attack.hit ? "HIT" : "miss"}` : ""}.`;
+  if (c.spell_save_dc) msg += ` Save DC ${c.spell_save_dc}.`;
+  showResult(msg + " The DM will resolve the effect.");
+  refreshCombatState();
   document.getElementById("spell-name").value = "";
   document.getElementById("spell-roll").value = "";
   document.getElementById("spell-effect").value = "";

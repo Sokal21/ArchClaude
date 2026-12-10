@@ -76,6 +76,8 @@ Players submit their actions through the Player UI (web app on their phones/lapt
 
 **Already-resolved actions:** entries whose `action_type` starts with `resolved_` (`resolved_attack`, `resolved_damage`, `resolved_save`, `resolved_check`) were rolled by a player in the Player UI and already applied to the database (HP is already changed). Narrate them — do NOT call `apply_damage`/`damage_combatant` again for them. A `resolved_attack` that hit is usually followed by a `resolved_damage`; if it isn't, ask the player for their damage roll.
 
+**Spells from the Player UI** arrive as `action_type: "spell"`. The slot is already spent and the payload has `spell_attack_bonus`, `spell_save_dc` and, for attack spells, the attack result. You resolve the effect: look up the spell (`get_spell`), ask for saves or damage dice if missing, then apply with the normal tools (`damage_combatant`, `apply_damage`, `apply_condition`, `set_concentration`). Don't call `update_spell_slots` for these.
+
 **When there are no pending actions**, just respond to the DM's message directly.
 
 This means Claude only runs when the DM prompts it — not continuously. The DM controls the pace.
