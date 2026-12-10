@@ -69,12 +69,15 @@ export class ActionQueueDAL {
 
   /** Get and mark the next unprocessed action as processed. */
   dequeue(): QueuedAction | undefined {
+    // Single statement, so two processes can't both take the same action.
     const row = this.db
-      .prepare("SELECT * FROM action_queue WHERE processed = 0 ORDER BY id LIMIT 1")
+      .prepare(
+        `UPDATE action_queue SET processed = 1
+         WHERE id = (SELECT id FROM action_queue WHERE processed = 0 ORDER BY id LIMIT 1)
+         RETURNING *`,
+      )
       .get() as QueuedActionRow | undefined;
-    if (!row) return undefined;
-    this.db.prepare("UPDATE action_queue SET processed = 1 WHERE id = ?").run(row.id);
-    return rowToAction(row);
+    return row ? rowToAction(row) : undefined;
   }
 
   /** Get all pending (unprocessed) actions. */
