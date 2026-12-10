@@ -410,6 +410,22 @@ describe("MemoryDAL", () => {
   });
 });
 
+describe("MemoryDAL natural-language queries", () => {
+  it("handles punctuation and question words without FTS5 syntax errors", () => {
+    const dal = new MemoryDAL(campaignDb.db);
+    dal.create({
+      kind: "npc_note",
+      text: "Corvus Ashford's ledger mentions the vault beneath Millhaven",
+      source_file: "npcs/corvus_ashford.md",
+    });
+    expect(dal.search("what did Corvus's ledger say about the vault?")).toHaveLength(1);
+    expect(dal.search('"unbalanced quote')).toHaveLength(0);
+    expect(dal.search("¿qué sabemos del vault?")).toHaveLength(1);
+    // Real FTS5 syntax still works
+    expect(dal.search('"vault beneath" OR dragon')).toHaveLength(1);
+  });
+});
+
 // ── Event log ────────────────────────────────────────────────────────
 
 describe("EventDAL", () => {

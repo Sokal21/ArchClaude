@@ -41,9 +41,30 @@ export class MemoryDAL {
     return row ? rowToChunk(row) : undefined;
   }
 
-  /** Full-text search over memory chunks. Returns ranked results. */
+  /**
+   * Full-text search over memory chunks. Returns ranked results.
+   *
+   * The query is tried as FTS5 syntax first (so `"grey exchange" OR vault`
+   * works). If that is a syntax error (apostrophes, `?`, stray quotes) or
+   * finds nothing, it falls back to OR-ing the query's words, which suits
+   * natural-language questions like "what did Corvus say about the vault?".
+   */
   search(query: string, limit = 20): MemoryChunk[] {
-    const rows = this.db
+    let rows: MemoryChunkRow[] = [];
+    try {
+      rows = this.match(query, limit);
+    } catch {
+      rows = [];
+    }
+    if (rows.length === 0) {
+      const loose = toLooseFTSQuery(query);
+      if (loose && loose !== query) rows = this.match(loose, limit);
+    }
+    return rows.map(rowToChunk);
+  }
+
+  private match(ftsQuery: string, limit: number): MemoryChunkRow[] {
+    return this.db
       .prepare(
         `SELECT mc.* FROM memory_chunks mc
          JOIN memory_chunks_fts fts ON mc.id = fts.rowid
@@ -51,8 +72,7 @@ export class MemoryDAL {
          ORDER BY rank
          LIMIT ?`,
       )
-      .all(query, limit) as MemoryChunkRow[];
-    return rows.map(rowToChunk);
+      .all(ftsQuery, limit) as MemoryChunkRow[];
   }
 
   /** Search with tag filtering. Tags are AND-matched. */
@@ -119,4 +139,20 @@ export class MemoryDAL {
     return this.db.prepare("DELETE FROM memory_chunks WHERE id = ?").run(id)
       .changes > 0;
   }
+}
+
+const STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "not", "of", "to", "in", "on", "at", "for", "with", "by",
+  "is", "are", "was", "were", "be", "did", "do", "does", "what", "who", "where", "when",
+  "how", "why", "about", "that", "this", "it", "he", "she", "they", "we", "you",
+  "el", "la", "los", "las", "un", "una", "de", "del", "que", "en", "con", "por", "y", "o",
+  "qué", "quién", "dónde", "cuándo", "cómo", "sobre",
+]);
+
+/** Words of a natural-language query, quoted and OR-ed for FTS5. */
+export function toLooseFTSQuery(query: string): string {
+  const words = (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+    (w) => w.length > 1 && !STOPWORDS.has(w),
+  );
+  return [...new Set(words)].map((w) => `"${w}"`).join(" OR ");
 }
