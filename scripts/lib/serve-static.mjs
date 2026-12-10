@@ -1,12 +1,18 @@
 /**
  * Minimal static file server shared by the TV display and the Player UI.
  *
- * Only serves regular files inside `publicDir`: no path traversal, query
- * strings ignored, directories map to their index.html, and a read error
- * returns 500 instead of crashing the process.
+ * - Only serves regular files inside `publicDir`: no path traversal, query
+ *   strings ignored, directories map to their index.html, read errors give
+ *   500 instead of crashing the process.
+ * - Proxies `/api/*` to the combat resolver and `/ws` (WebSocket) to the event
+ *   hub, so pages talk to a single origin. That matters on phones: with HTTPS
+ *   (needed for voice input) the player accepts one certificate, not three.
+ * - Optional HTTPS listener when a cert/key pair is given.
  */
 
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { connect } from "node:net";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve, sep } from "node:path";
 import { networkInterfaces } from "node:os";
@@ -37,10 +43,44 @@ export function resolveRequestPath(root, url) {
   return full;
 }
 
-export function serveStatic({ publicDir, port, name }) {
+function proxyHttp(req, res, port) {
+  const upstream = httpRequest(
+    { host: "127.0.0.1", port, method: req.method, path: req.url, headers: { ...req.headers, host: `127.0.0.1:${port}` } },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", () => {
+    if (!res.headersSent) res.writeHead(502, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Combat resolver is not running (start it with pnpm play)" }));
+  });
+  req.pipe(upstream);
+}
+
+/** Pipes a WebSocket upgrade on /ws to the hub (raw TCP, so ws/wss both work). */
+function proxyUpgrade(req, socket, head, port) {
+  const upstream = connect(port, "127.0.0.1", () => {
+    const path = req.url.replace(/^\/ws/, "") || "/";
+    const headers = Object.entries(req.headers)
+      .filter(([k]) => k !== "host")
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\r\n");
+    upstream.write(`GET ${path} HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\n${headers}\r\n\r\n`);
+    if (head?.length) upstream.write(head);
+    socket.pipe(upstream).pipe(socket);
+  });
+  upstream.on("error", () => socket.destroy());
+  socket.on("error", () => upstream.destroy());
+}
+
+export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3100, https }) {
   const root = resolve(publicDir);
 
-  const server = createServer(async (req, res) => {
+  const handler = async (req, res) => {
+    const pathname = (req.url ?? "/").split("?")[0];
+    if (pathname.startsWith("/api/")) return proxyHttp(req, res, apiPort);
+
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405).end();
       return;
@@ -69,12 +109,29 @@ export function serveStatic({ publicDir, port, name }) {
     } catch {
       res.writeHead(500).end("Server error");
     }
+  };
+
+  const onUpgrade = (req, socket, head) => {
+    if ((req.url ?? "").startsWith("/ws")) proxyUpgrade(req, socket, head, hubPort);
+    else socket.destroy();
+  };
+
+  const lan = lanAddresses();
+  const server = createServer(handler);
+  server.on("upgrade", onUpgrade);
+  server.listen(port, () => {
+    const urls = lan.map((ip) => `http://${ip}:${port}`);
+    console.log(`${name}: http://localhost:${port}${urls.length ? `  (LAN: ${urls.join(", ")})` : ""}`);
   });
 
-  server.listen(port, () => {
-    const lan = lanAddresses().map((ip) => `http://${ip}:${port}`);
-    console.log(`${name}: http://localhost:${port}${lan.length ? `  (LAN: ${lan.join(", ")})` : ""}`);
-  });
+  if (https) {
+    const secure = createHttpsServer({ cert: https.cert, key: https.key }, handler);
+    secure.on("upgrade", onUpgrade);
+    secure.listen(https.port, () => {
+      const urls = lan.map((ip) => `https://${ip}:${https.port}`);
+      console.log(`${name} (HTTPS, for voice on phones): ${urls.join(", ") || `https://localhost:${https.port}`}`);
+    });
+  }
   return server;
 }
 

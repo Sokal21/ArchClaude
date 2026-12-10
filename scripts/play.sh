@@ -71,6 +71,18 @@ if [ ! -s "$PROJECT_ROOT/.archclaude/table-pin" ]; then
   chmod 600 "$PROJECT_ROOT/.archclaude/table-pin"
 fi
 
+# Self-signed certificate so phones can use voice input over HTTPS (Player UI on :3443)
+TLS_DIR="$PROJECT_ROOT/.archclaude/tls"
+if [ ! -f "$TLS_DIR/cert.pem" ] && command -v openssl >/dev/null 2>&1; then
+  mkdir -p "$TLS_DIR"
+  SAN="DNS:localhost,IP:127.0.0.1"
+  for ip in $(ipconfig getifaddr en0 2>/dev/null; hostname -I 2>/dev/null); do SAN="$SAN,IP:$ip"; done
+  openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=ArchClaude table" \
+    -addext "subjectAltName=$SAN" -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" >/dev/null 2>&1 \
+    && chmod 600 "$TLS_DIR/key.pem" \
+    || echo "  (could not create a TLS certificate; voice input on phones will be unavailable)"
+fi
+
 # 1. Combat Resolver API (port 3500)
 node "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" --campaign "$CAMPAIGN" --port 3500 &
 PIDS+=($!)
@@ -97,6 +109,7 @@ echo "══════════════════════ Ready t
 echo ""
 echo "  Player UI:   http://localhost:3400"
 [ -n "$LAN_IP" ] && echo "  On phones:   http://$LAN_IP:3400"
+[ -n "$LAN_IP" ] && [ -f "$TLS_DIR/cert.pem" ] && echo "  With voice:  https://$LAN_IP:3443   (accept the certificate warning once)"
 echo "  TV Display:  http://localhost:3200"
 echo "  Table PIN:   $PIN   (players enter it once in the Player UI)"
 echo ""

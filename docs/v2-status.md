@@ -19,13 +19,13 @@
   - Event log covers every state-changing tool.
   - `list_maps` / `load_map`; `/api/spell`; tolerant `recall_memory`.
   - eslint + GitHub Actions CI.
+  - Player UI over HTTPS (:3443, self-signed cert made by `pnpm play`) so phones can use voice input; UIs reach the resolver and hub through same-origin `/api` and `/ws` proxies.
 
 ## Pending
 
 See beads. The main ones:
 
 - **Real playtest session** end to end (no full session with combat has been played yet).
-- **HTTPS for phone voice input:** browsers only allow Speech Recognition on HTTPS or localhost.
 - **Voice package** (`packages/voice`) is a stub: `stt_bridge.py` doesn't exist and nothing starts it. Browser speech recognition in the Player UI is the working voice path.
 - **Per-player identity:** the table PIN keeps outsiders out, but any player can pick any PC.
 

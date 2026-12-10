@@ -5,7 +5,7 @@ An AI Dungeon Master for in-person D&D 5e. Claude, running in Claude Code, narra
 ## How a session works
 
 ```
- Players' phones ──HTTP + PIN──▶ Combat resolver :3500 ──▶ campaign.db ◀── Campaign State MCP ◀── Claude Code
+ Players' phones ──/api + PIN──▶ Combat resolver :3500 ──▶ campaign.db ◀── Campaign State MCP ◀── Claude Code
    (Player UI :3400)                    │                      ▲                                  (the DM)
                                         ▼                      │                                     │
  TV display :3200 ◀──────────── Event hub :3100 ◀──────── Map MCP ◀───────────────────────────────────┘
@@ -32,7 +32,7 @@ claude                         # in this repo; the MCP servers start automatical
 > Start a D&D session
 ```
 
-Open `http://localhost:3200` on the TV and the printed LAN URL (`http://<your-ip>:3400`) on each phone. Players enter the PIN once.
+Open `http://localhost:3200` on the TV and the printed LAN URL on each phone: `http://<your-ip>:3400`, or `https://<your-ip>:3443` to use voice input (accept the self-signed certificate warning once). Players enter the PIN once.
 
 The first time, Claude Code asks you to approve the three project MCP servers in `.mcp.json`. If the archclaude tools are missing, run `pnpm build` and `/mcp` to reconnect.
 
@@ -91,7 +91,7 @@ Everything listens on your LAN.
 
 ## Known limitations
 
-- Voice input on phones needs HTTPS. Browsers block Speech Recognition on plain `http://<lan-ip>`; it works on `localhost`.
+- Voice input on phones needs the HTTPS URL (`:3443`, self-signed certificate from `.archclaude/tls/`). iOS Safari's speech recognition support is limited.
 - The `voice` package (Whisper STT / ElevenLabs-Piper TTS) isn't functional yet.
 - Battle maps live in memory: use `save_map` / `load_map` to keep them across restarts.
 

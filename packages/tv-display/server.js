@@ -12,4 +12,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const portIdx = process.argv.indexOf("--port");
 const port = portIdx !== -1 && process.argv[portIdx + 1] ? parseInt(process.argv[portIdx + 1], 10) : 3200;
 
-serveStatic({ publicDir: join(__dirname, "public"), port, name: "TV Display" });
+const hubIdx = process.argv.indexOf("--hub-port");
+const hubPort = hubIdx !== -1 ? parseInt(process.argv[hubIdx + 1], 10) : 3100;
+
+serveStatic({ publicDir: join(__dirname, "public"), port, hubPort, name: "TV Display" });

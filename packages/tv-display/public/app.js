@@ -6,7 +6,8 @@
  * combat results appear here so the whole table can read along.
  */
 
-const WS_URL = `ws://${location.hostname}:3100`;
+// Same origin: the TV server proxies /ws to the event hub.
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 const CELL_SIZE = 40;
 
 const TERRAIN_COLORS = {

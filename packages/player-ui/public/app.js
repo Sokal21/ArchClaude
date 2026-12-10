@@ -9,8 +9,9 @@
  *   Creative action → HTTP POST to Combat Resolver → action queue → AI DM processes
  */
 
-const API_URL = `http://${location.hostname}:3500`;
-const WS_URL = `ws://${location.hostname}:3100`;
+// Same origin: the Player UI server proxies /api to the resolver and /ws to the hub.
+const API_URL = "";
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 
 // ── State ──
 
