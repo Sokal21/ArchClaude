@@ -6,7 +6,7 @@
  * LoS uses Bresenham's line to check for wall intersections.
  */
 
-import type { BattleMap, MapToken, TerrainCell, AoeShape } from "./types.js";
+import type { BattleMap, MapToken, AoeShape } from "./types.js";
 import { cellKey } from "./types.js";
 
 /** Chebyshev distance in feet between two grid positions. */
@@ -25,8 +25,8 @@ export function tokenDistance(a: MapToken, b: MapToken): number {
  */
 export function bresenhamLine(x0: number, y0: number, x1: number, y1: number): Array<{ x: number; y: number }> {
   const cells: Array<{ x: number; y: number }> = [];
-  let dx = Math.abs(x1 - x0);
-  let dy = Math.abs(y1 - y0);
+  const dx = Math.abs(x1 - x0);
+  const dy = Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1;
   const sy = y0 < y1 ? 1 : -1;
   let err = dx - dy;

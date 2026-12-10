@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "clean": "rm -rf dist",
-    "start": "node dist/cli.js"
+    "start": "node dist/cli.js",
+    "lint": "eslint src/"
   },
   "dependencies": {
     "@archclaude/shared": "workspace:*",

@@ -35,7 +35,6 @@ import {
   isCachePopulated,
 } from "./cache.js";
 import { searchMonsters, searchSpells } from "./search.js";
-import type { MonsterStatBlock, SpellDetail, ConditionDetail, WeaponDetail, ArmorDetail, MagicItemDetail } from "./types.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveCampaignDir } from "@archclaude/shared";

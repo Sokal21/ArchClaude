@@ -288,7 +288,7 @@ export function resolveDamage(params: {
   target_vulnerabilities?: string[] | null;
 }): DamageResult {
   const notes: string[] = [];
-  let total = params.damage_roll + params.damage_bonus;
+  const total = params.damage_roll + params.damage_bonus;
   if (params.is_critical) {
     notes.push("Critical hit! (extra dice already included in damage_roll)");
   }

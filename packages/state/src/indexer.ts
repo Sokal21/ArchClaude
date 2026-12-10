@@ -16,7 +16,7 @@
  */
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { join, relative, basename } from "node:path";
+import { join, relative } from "node:path";
 import matter from "gray-matter";
 import type { CampaignDB } from "./db.js";
 import { NPCDAL } from "./dal/npcs.js";

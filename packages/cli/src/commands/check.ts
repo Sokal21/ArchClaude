@@ -5,7 +5,7 @@
  * .mcp.json exists, all packages built.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DB_FILENAME } from "@archclaude/shared";
 import { CampaignDB } from "@archclaude/state";

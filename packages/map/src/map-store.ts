@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { writeFileSync, mkdirSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import type {
   BattleMap,
   MapToken,
@@ -22,7 +22,6 @@ import type {
 import { cellKey } from "./types.js";
 import {
   tokenDistance,
-  hasLineOfSight,
   getVisibleTokens,
   getTokensInRange,
   calculateAoe,

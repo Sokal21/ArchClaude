@@ -24,6 +24,7 @@ async function post(path: string, body: unknown, pin: string | null = PIN) {
     headers: { "Content-Type": "application/json", ...(pin ? { "X-Table-Pin": pin } : {}) },
     body: JSON.stringify(body),
   });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON in tests
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 }
 
