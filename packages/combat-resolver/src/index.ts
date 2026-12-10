@@ -67,6 +67,20 @@ async function main() {
     hub.publish({ type, payload });
   }
 
+  /**
+   * A roll the resolver already applied: show it on the screens, and queue it
+   * as `resolved_<type>` so Claude learns about it on the next
+   * get_pending_actions (narrate it, don't apply it again).
+   */
+  function reportResolved(payload: Record<string, unknown> & { type: string }) {
+    broadcast("combat_action_resolved", payload);
+    queueDal.enqueue({
+      player_id: String(payload.attacker ?? payload.pc ?? "player"),
+      action_type: `resolved_${payload.type}`,
+      payload: { ...payload, already_applied: true },
+    });
+  }
+
   // HTTP server
   const server = createServer(async (req, res) => {
     // CORS
@@ -263,7 +277,7 @@ async function main() {
         };
 
         // Broadcast attack result to TV + AI
-        broadcast("combat_action_resolved", {
+        reportResolved({
           type: "attack",
           attacker: pc_name,
           weapon: weapon.name,
@@ -324,7 +338,7 @@ async function main() {
           };
         }
 
-        broadcast("combat_action_resolved", {
+        reportResolved({
           type: "damage",
           target_id,
           target_type,
@@ -357,7 +371,7 @@ async function main() {
           active_conditions: conditions,
         });
 
-        broadcast("combat_action_resolved", {
+        reportResolved({
           type: "save",
           pc: pc_name,
           ability,
@@ -387,7 +401,7 @@ async function main() {
           active_conditions: conditions,
         });
 
-        broadcast("combat_action_resolved", { type: "check", pc: pc_name, skill, result });
+        reportResolved({ type: "check", pc: pc_name, skill, result });
         return json({ check: result });
       }
 

@@ -50,7 +50,7 @@ When the player types these commands (with or without `/` prefix), execute the c
 | `dm override <text>` | Execute the directive immediately. DM has final say. |
 | `dm seed <text>` | Call `plant_seed(text: "<text>", trigger_condition: "...")` |
 | `[PC name] dice/says: "..."` | Roleplay the NPC response. Call `get_npc` for voice/personality first. |
-| `[PC name] ataca/attacks...` | Resolve the attack: check `get_pc` for stats, roll, call `apply_damage` or `damage_combatant` |
+| `[PC name] ataca/attacks...` | Ask the player for their d20, call `resolve_attack`, then on a hit ask for damage → `resolve_damage` → `damage_combatant`. Never roll for the player. |
 | `[PC name] lanza/casts <spell>` | Look up with `get_spell`, resolve effect, update state |
 | Player asks about the world | Call `recall_memory` or `get_location`/`get_npc` before answering |
 | Player asks PC stats | Call `get_pc` and report — never guess |
@@ -73,6 +73,8 @@ Players submit their actions through the Player UI (web app on their phones/lapt
 2. If there are pending actions, process them all before responding to the DM
 3. Each player action should get a narrated response
 4. After processing all actions, respond to the DM's prompt
+
+**Already-resolved actions:** entries whose `action_type` starts with `resolved_` (`resolved_attack`, `resolved_damage`, `resolved_save`, `resolved_check`) were rolled by a player in the Player UI and already applied to the database (HP is already changed). Narrate them — do NOT call `apply_damage`/`damage_combatant` again for them. A `resolved_attack` that hit is usually followed by a `resolved_damage`; if it isn't, ask the player for their damage roll.
 
 **When there are no pending actions**, just respond to the DM's message directly.
 
@@ -107,19 +109,19 @@ On meeting new NPCs:
 
 When combat starts:
 1. Call `start_combat(intensity, difficulty, narrative_context)` — this creates the combat in the database. WITHOUT THIS, nothing else works.
-2. For EACH monster: call `get_stat_block` to get HP/AC, then call `add_combatant(display_name, max_hp, ac, template_key)` — this creates the monster in the database. WITHOUT THIS, the Player UI cannot see enemies.
+2. For EACH monster: call `get_stat_block` to get HP/AC, then call `add_combatant(display_name, max_hp, ac, template_key, resistances, immunities, vulnerabilities)` — this creates the monster in the database. WITHOUT THIS, the Player UI cannot see enemies.
 3. Ask players for initiative rolls — WAIT for them to roll.
 4. Call `set_initiative(order)` with the full ordered list — this stores initiative in the database.
 5. Run the combat loop (see below)
 
 **Combat loop** (you run this directly — no sub-agent needed in text-only mode):
-- Call `get_combat_state` at the start of each turn
-- For PC turns: wait for player input, resolve mechanically
-- For monster turns: decide action based on stat block + tactics, narrate + call damage/condition tools
-- Call `advance_turn` after each turn resolves
-- Call `tick_conditions(name)` for each combatant at the start of their turn
-- If a PC takes damage while concentrating: prompt CON save DC = max(10, damage/2). On failure: call `remove_condition(name, "concentrating")` + `set_concentration(name, null)`
-- If a PC hits 0 HP: call `record_death_save` each turn. 3 successes = stabilize. 3 failures = dead.
+Load the `combat-director` skill and follow it. In short:
+- Call `get_combat_state` and `tick_conditions(name)` at the start of each turn
+- For PC turns: wait for player input and their rolls, resolve with `resolve_attack` / `resolve_damage` / `resolve_save`
+- For monster turns: decide action based on stat block + tactics, narrate + call `apply_damage` / condition tools
+- `apply_damage` handles temp HP, 0 HP (unconscious), massive damage and tells you the concentration save DC
+- A PC at 0 HP makes a death save on their turn: `record_death_save`
+- Call `advance_turn` after each turn resolves (it skips defeated monsters and dead PCs)
 - Call `end_combat(outcome)` when it's over
 
 After combat:
@@ -127,7 +129,7 @@ After combat:
 - Update any NPC statuses if they died: `update_npc(name, status: "dead")`
 
 ### Downtime mode
-- Long rest: call `long_rest(name)` for each PC — restores HP, spell slots, clears conditions
+- Long rest: call `long_rest(name)` for each PC — restores HP and spell slots, resets death saves and concentration, removes unconscious/stable. Other conditions (curses, exhaustion, etc.) stay until their own rules remove them.
 - Short rest: ask for hit dice rolls, call `short_rest(name, hit_dice_healing)` for each PC
 - Call `advance_clock(time_of_day)` to reflect rest duration
 

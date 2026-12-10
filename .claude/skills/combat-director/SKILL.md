@@ -26,16 +26,16 @@ Before the combat loop starts, call `get_combat_state` to verify these are done:
 
 ## Combat loop
 
-### At the start of each round
+### At the start of each turn
 1. Call `get_combat_state` → see round number, current turn, all combatants with HP/conditions
-2. For each combatant with duration conditions: call `tick_conditions(name)` → decrements durations, removes expired
+2. Call `tick_conditions(name)` for the combatant whose turn it is → decrements their durations, removes expired ones. Durations are written `condition:N` (N = rounds).
 
 ### PC turns
 1. Announce whose turn it is with a brief tactical summary
 2. Call `get_pc(name)` to check current HP, conditions, spell slots, concentration
 3. Wait for the player to declare their action
 4. Resolve the action mechanically:
-   - **Attack**: Player provides roll + damage → call `damage_combatant(instance_id, amount, damage_type)` 
+   - **Attack**: Call `resolve_attack` with the player's d20 (and `second_d20_roll` if they rolled with advantage/disadvantage; `within_5ft` matters vs prone/paralyzed/unconscious targets). On a hit, ask for damage, call `resolve_damage` (applies the monster's resistances), then `damage_combatant(instance_id, final_damage, damage_type)`
    - **Spell (damage)**: Look up with `get_spell(slug)` if needed → call `damage_combatant` for each target
    - **Spell (buff/control)**: Call `apply_condition` or `apply_combatant_condition` as appropriate. If concentration spell: call `set_concentration(name, spell_name)`
    - **Spell slot used**: Call `update_spell_slots` with the new current slots
@@ -44,21 +44,22 @@ Before the combat loop starts, call `get_combat_state` to verify these are done:
 6. Call `advance_turn`
 
 ### Monster turns
-1. Call `get_stat_block(slug)` if you don't have the monster's actions yet
+1. Call `get_stat_block(slug)` if you don't have the monster's actions yet. When adding monsters with `add_combatant`, pass the stat block's damage `resistances`, `immunities` and `vulnerabilities`.
 2. Decide action based on tactics (see Monster Tactics below)
 3. Roll to-hit: state the roll clearly (e.g. "Goblin rolls 14 + 4 = 18 vs AC 19")
-4. On hit: roll damage, then IMMEDIATELY call `apply_damage(pc_name, amount, damage_type)`
+4. On hit: roll damage, check the PC's resistances (`get_pc` → `resistances_json`), then IMMEDIATELY call `apply_damage(pc_name, amount, damage_type, critical)`. The tool handles temp HP, dropping to 0 (adds `unconscious`), massive-damage death, and death save failures if the PC was already at 0. Read its output and narrate what it says.
 5. On miss: narrate briefly, move on
 6. Apply any conditions: call `apply_condition(pc_name, condition)`
 7. Narrate the action
 8. Call `advance_turn`
 
 ### Concentration saves (MANDATORY)
-After ANY damage to a PC who is concentrating (check `get_pc` → `concentrating_on` field):
-1. State the required save: "CON save DC {max(10, floor(damage/2))}"
-2. Wait for the player to roll, or roll for them if they ask
-3. On failure: call `remove_condition(name, "concentrating")` AND `set_concentration(name, null)`
-4. Narrate the spell fizzling out
+When `apply_damage` reports "CON save DC N" (the PC was concentrating):
+1. Ask the player to roll a CON save: "CON save DC N"
+2. WAIT for the player's roll. Never roll it for them, even if asked — the dice belong to the players.
+3. Call `resolve_save(pc_name, "con", d20_roll, N)`
+4. On failure: call `set_concentration(name, null)` and narrate the spell fizzling out
+If the PC drops to 0 HP, `apply_damage` already ends concentration.
 
 ### Death saves (MANDATORY)
 When a PC is at 0 HP at the start of their turn:
@@ -66,10 +67,11 @@ When a PC is at 0 HP at the start of their turn:
 2. Wait for the player to roll a d20
 3. Call `record_death_save(name, success)` — true if roll >= 10
 4. Special cases:
-   - Natural 20: PC regains 1 HP → call `apply_healing(name, 1)` + `reset_death_saves(name)`
+   - Natural 20: PC regains 1 HP → call `apply_healing(name, 1)` (this wakes them and resets death saves)
    - Natural 1: counts as 2 failures → call `record_death_save` twice with `success: false`
-5. After 3 successes: PC is stable → call `reset_death_saves(name)`, apply condition "stable"
-6. After 3 failures: PC is dead → narrate death, call `update_npc` or remove from combat
+5. After 3 successes: PC is stable → call `reset_death_saves(name)` and `apply_condition(name, "stable")`. They stay unconscious at 0 HP.
+6. After 3 failures: PC is dead → call `apply_condition(name, "dead")` and narrate the death. `advance_turn` skips dead PCs from then on.
+7. Any healing on a PC at 0 HP (`apply_healing`) wakes them up and resets death saves.
 
 ### Ending combat
 When one of these happens:
