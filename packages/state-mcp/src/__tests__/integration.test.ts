@@ -285,7 +285,7 @@ describe("State MCP integration", () => {
   it("get_recent_events returns logged events", async () => {
     const result = await client.callTool({
       name: "get_recent_events",
-      arguments: { limit: 5 },
+      arguments: { limit: 100 },
     });
     const text = (result.content as Array<{ type: string; text: string }>)[0].text;
     expect(text).toContain("combat_started");
@@ -326,5 +326,15 @@ describe("State MCP integration", () => {
     expect(dmg).toContain("4 damage");
 
     await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
+  });
+  it("state-changing tools are written to the event log", async () => {
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    await client.callTool({ name: "apply_damage", arguments: { name: "TestHero", amount: 3 } });
+    await client.callTool({ name: "apply_healing", arguments: { name: "TestHero", amount: 3 } });
+    await client.callTool({ name: "apply_damage", arguments: { name: "Nobody", amount: 3 } });
+    const recent = text(await client.callTool({ name: "get_recent_events", arguments: { limit: 5 } }));
+    expect(recent).toContain("damage_dealt");
+    expect(recent).toContain("healing_applied");
+    expect(recent).not.toContain("Nobody");
   });
 });

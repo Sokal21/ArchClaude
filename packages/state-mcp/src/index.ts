@@ -35,6 +35,7 @@ import { registerIndexerTools } from "./tools/indexer.js";
 import { registerActionQueueTools } from "./tools/action-queue.js";
 import { registerEquipmentTools } from "./tools/equipment.js";
 import { registerRulesTools } from "./tools/rules.js";
+import { installEventLog } from "./event-log.js";
 
 function getCampaignDir(): string {
   return resolveCampaignDir({ fromUrl: import.meta.url });
@@ -51,6 +52,7 @@ async function main() {
   });
 
   // Register all tool groups
+  installEventLog(server, campaignDb);
   registerSessionTools(server, campaignDb);
   registerPCTools(server, campaignDb);
   registerNPCTools(server, campaignDb);

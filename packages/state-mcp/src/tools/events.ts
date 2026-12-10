@@ -56,7 +56,7 @@ export function registerEventTools(server: McpServer, db: CampaignDB) {
 
   server.registerTool(
     "undo_last_event",
-    { description: "Revert the most recent non-reverted event. Used for 'wait, redo that' moments at the table." },
+    { description: "Mark the most recent event as reverted so recaps and summaries ignore it. It does NOT undo the state change itself: after calling it, apply the inverse with the normal tools (e.g. apply_healing to undo apply_damage). The event payload shows the original tool call." },
     async () => {
       const recent = dal.recent(1);
       if (recent.length === 0) {

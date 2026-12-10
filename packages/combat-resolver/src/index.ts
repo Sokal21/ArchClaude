@@ -25,13 +25,13 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import {
   CampaignDB, migrate,
-  PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL,
+  PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL, SessionDAL,
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
   parseConditions, getAbilityMod,
   CONDITION_EFFECTS, SKILL_ABILITIES,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
-import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
+import { resolveCampaignDir, findRepoRoot, EVENT_TYPES } from "@archclaude/shared";
 import { connectOrHost, getOrCreateHubToken, getOrCreateTablePin } from "@archclaude/hub";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -59,6 +59,7 @@ async function main() {
   const equipDal = new PCEquipmentDAL(db.db);
   const queueDal = new ActionQueueDAL(db.db);
   const eventDal = new EventDAL(db.db);
+  const sessionDal = new SessionDAL(db.db);
 
   // Publish results to the event hub (TV display + Player UI)
   const repoRoot = findRepoRoot(dirname(fileURLToPath(import.meta.url))) ?? process.cwd();
@@ -87,6 +88,15 @@ async function main() {
       action_type: `resolved_${payload.type}`,
       payload: { ...payload, already_applied: true },
     });
+    if (payload.type === "damage") {
+      const session = sessionDal.list().at(-1);
+      eventDal.append({
+        session_id: session?.id ?? null,
+        source: "player",
+        type: EVENT_TYPES.DAMAGE_DEALT,
+        payload: { via: "player_ui", ...payload },
+      } as never);
+    }
   }
 
   // HTTP server
