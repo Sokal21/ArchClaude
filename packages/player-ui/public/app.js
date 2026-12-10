@@ -58,6 +58,11 @@ function connectWs() {
 
 // ── PC selector ──
 
+/** Escape text before putting it in innerHTML (names come from the DB). */
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
 function selectPc(pcName) {
   selectedPc = combatState?.pcs?.find(p => p.name === pcName) ?? null;
   document.querySelectorAll(".pc-select-btn").forEach(b => {
@@ -156,12 +161,13 @@ async function submitDamage() {
 
   const result = await api("/api/damage", {
     damage_roll: damageRoll,
-    damage_bonus: parseInt(el.dataset.weaponDamageBonus),
+    damage_bonus: parseInt(el.dataset.weaponDamageBonus) || 0,
     damage_type: el.dataset.weaponDamageType,
     is_critical: el.dataset.isCritical === "true",
     target_id: parseInt(el.dataset.targetId),
     target_type: el.dataset.targetType,
   });
+  if (!result || result.error) return showToast(result?.error ?? "Damage failed");
 
   const dmg = result.damage;
   showResult(
@@ -276,7 +282,7 @@ function renderCombatState() {
     const btn = document.createElement("button");
     btn.className = "pc-select-btn" + (selectedPc?.name === pc.name ? " active" : "");
     btn.dataset.name = pc.name;
-    btn.innerHTML = `<strong>${pc.name}</strong><br>${pc.class} ${pc.level} | ${pc.hp}/${pc.max_hp} HP`;
+    btn.innerHTML = `<strong>${esc(pc.name)}</strong><br>${esc(pc.class)} ${esc(pc.level)} | ${esc(pc.hp)}/${esc(pc.max_hp)} HP`;
     btn.onclick = () => selectPc(pc.name);
     pcSelector.appendChild(btn);
   }
@@ -293,9 +299,9 @@ function renderCombatState() {
     const div = document.createElement("div");
     div.className = "enemy-card";
     const pct = (e.hp / e.max_hp) * 100;
-    div.innerHTML = `<strong>${e.name}</strong> | HP: ${e.hp}/${e.max_hp} | AC: ${e.ac}
+    div.innerHTML = `<strong>${esc(e.name)}</strong> | HP: ${e.hp}/${e.max_hp} | AC: ${e.ac}
       <div class="hp-bar-bg"><div class="hp-bar" style="width:${pct}%;background:${pct > 50 ? "#c62828" : "#b71c1c"}"></div></div>
-      ${e.conditions.length ? `<span class="conditions">${e.conditions.join(", ")}</span>` : ""}`;
+      ${e.conditions?.length ? `<span class="conditions">${esc(e.conditions.join(", "))}</span>` : ""}`;
     enemyList.appendChild(div);
   }
 
@@ -329,10 +335,10 @@ function renderPartyStatus(pcs) {
     const color = pct > 50 ? "#4caf50" : pct > 25 ? "#ff9800" : "#f44336";
     const card = document.createElement("div");
     card.className = "pc-card";
-    card.innerHTML = `<div class="pc-name">${pc.name}</div>
+    card.innerHTML = `<div class="pc-name">${esc(pc.name)}</div>
       <div class="hp-bar-bg"><div class="hp-bar" style="width:${pct}%;background:${color}"></div></div>
       <div class="hp-text">${pc.hp}/${pc.max_hp} HP</div>
-      ${pc.conditions?.length ? `<div class="conditions">${pc.conditions.join(", ")}</div>` : ""}`;
+      ${pc.conditions?.length ? `<div class="conditions">${esc(pc.conditions.join(", "))}</div>` : ""}`;
     container.appendChild(card);
   }
 }

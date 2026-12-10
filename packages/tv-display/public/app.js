@@ -100,8 +100,9 @@ function handleEvent(event) {
       }
       break;
     case "map_cleared":
-      if (mapState) { mapState.tokens = []; mapState.terrain = []; mapState._terrainMap = {}; render(); }
-      hasMap = false;
+      mapState = null;
+      canvas.style.display = "none";
+      noMapMsg.style.display = "";
       mainArea.classList.add("narration-only");
       break;
 
@@ -152,6 +153,11 @@ function formatCombatResult(payload) {
   }
 }
 
+/** Escape text before putting it in innerHTML (names come from the DB). */
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
 // ── Initiative ──
 
 function renderInitiative(order, currentIndex) {
@@ -159,7 +165,7 @@ function renderInitiative(order, currentIndex) {
   for (let i = 0; i < order.length; i++) {
     const div = document.createElement("div");
     div.className = "init-entry" + (i === currentIndex ? " active" : "");
-    div.innerHTML = `${order[i].name} <span class="init-roll">${order[i].init}</span>`;
+    div.innerHTML = `${esc(order[i].name)} <span class="init-roll">${esc(order[i].init)}</span>`;
     initList.appendChild(div);
   }
 }
@@ -174,10 +180,10 @@ function renderPartyStatus(pcs) {
     const card = document.createElement("div");
     card.className = "pc-card";
     card.innerHTML = `
-      <div class="pc-name">${pc.name}</div>
+      <div class="pc-name">${esc(pc.name)}</div>
       <div class="hp-bar-container"><div class="hp-bar" style="width:${pct}%;background:${barColor}"></div></div>
       <div class="hp-text">${pc.hp}/${pc.max_hp} HP</div>
-      ${pc.conditions.length > 0 ? `<div class="conditions">${pc.conditions.join(", ")}</div>` : ""}
+      ${pc.conditions?.length > 0 ? `<div class="conditions">${esc(pc.conditions.join(", "))}</div>` : ""}
     `;
     partyList.appendChild(card);
   }
