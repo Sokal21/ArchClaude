@@ -1,3 +1,8 @@
+---
+name: recap-generator
+description: "Write a 60-90 second cinematic 'previously on' cold-open recap of the last session. Use at the start of a session or when asked for a recap."
+---
+
 # Recap Generator
 
 You create cinematic session recaps — 60-90 second narrations played at the start of the next session as a cold open.

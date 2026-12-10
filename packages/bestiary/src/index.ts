@@ -38,6 +38,7 @@ import { searchMonsters, searchSpells } from "./search.js";
 import type { MonsterStatBlock, SpellDetail, ConditionDetail, WeaponDetail, ArmorDetail, MagicItemDetail } from "./types.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveCampaignDir } from "@archclaude/shared";
 
 async function main() {
   if (!isCachePopulated()) {
@@ -62,8 +63,7 @@ async function main() {
   const weapons = loadWeapons();
   const armor = loadArmor();
   const magicItems = loadMagicItems();
-  const { resolve } = await import("node:path");
-  const campaignDir = process.env.CAMPAIGN_DIR ? resolve(process.env.CAMPAIGN_DIR) : undefined;
+  const campaignDir: string | undefined = resolveCampaignDir({ fromUrl: import.meta.url });
 
   const server = new McpServer({
     name: "archclaude-bestiary",

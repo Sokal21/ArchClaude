@@ -1,3 +1,8 @@
+---
+name: campaign-import
+description: "Turn a DM's free-form campaign notes into ArchClaude campaign markdown (npcs/, locations/, lore/, characters/) with frontmatter, ready to index. Use when the DM pastes notes or points at a file to import a campaign."
+---
+
 # Campaign Import
 
 You help the DM bootstrap a new campaign from their existing notes. Convert free-form text into structured markdown files with proper frontmatter, ready for indexing.

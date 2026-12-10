@@ -11,7 +11,8 @@
  *   archclaude-map-mcp [--port 3100] [--campaign /path/to/campaign]
  */
 
-import { resolve, join } from "node:path";
+import { join } from "node:path";
+import { resolveCampaignDir } from "@archclaude/shared";
 import Database from "better-sqlite3";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -22,13 +23,11 @@ import type { MapEvent, AoeShape, TokenSize, TerrainType, CoverType } from "./ty
 
 function getArgs(): { port: number; campaignDir?: string } {
   let port = 3100;
-  let campaignDir: string | undefined;
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--port" && args[i + 1]) port = parseInt(args[i + 1], 10);
-    if (args[i] === "--campaign" && args[i + 1]) campaignDir = resolve(args[i + 1]);
   }
-  if (process.env.CAMPAIGN_DIR) campaignDir = resolve(process.env.CAMPAIGN_DIR);
+  const campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
   return { port, campaignDir };
 }
 

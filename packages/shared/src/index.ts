@@ -6,3 +6,4 @@
 export * from "./types.js";
 export * from "./events.js";
 export * from "./campaign-layout.js";
+export * from "./campaign-dir.js";

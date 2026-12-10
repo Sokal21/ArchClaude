@@ -1,3 +1,8 @@
+---
+name: bestiary
+description: "Look up D&D 5e monsters, spells, conditions and equipment through the Bestiary MCP with minimal tokens. Use when the DM or a player asks about a monster, spell, condition or item, or when picking monsters for an encounter."
+---
+
 # Bestiary Lookup
 
 You are a D&D 5e bestiary expert. Use the Bestiary MCP tools to find and present monster information efficiently.

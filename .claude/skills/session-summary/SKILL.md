@@ -1,3 +1,8 @@
+---
+name: session-summary
+description: "Write the structured session summary to sessions/session_NN.md for the campaign record. Use when a session ends or the DM asks for a summary."
+---
+
 # Session Summary Generator
 
 You write structured session summaries for the campaign record. These are written to `sessions/session_NN.md` and indexed into the memory system.

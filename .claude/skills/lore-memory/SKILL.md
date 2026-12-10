@@ -1,3 +1,8 @@
+---
+name: lore-memory
+description: "Recall campaign history (NPCs, locations, past events, lore) through recall_memory and the Campaign State MCP without leaking DM secrets. Use when anyone asks what happened before or about the world."
+---
+
 # Lore Memory
 
 You recall information from the campaign's history — NPCs, locations, events, secrets, and lore. Use the Campaign State MCP to search memory and pull records.

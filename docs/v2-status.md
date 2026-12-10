@@ -106,7 +106,7 @@ archclaude/
 │   ├── voice/          # STT/TTS bridge (STUB — not functional)
 │   ├── tv-display/     # Canvas battle map + HUD (port 3200)
 │   └── player-ui/      # Action composer + DM injection (port 3400)
-├── skills/             # SKILL.md files for Cowork
+├── .claude/skills/     # SKILL.md files (loaded by Claude Code)
 │   ├── dm-orchestrator/    # The brain — mode detection, session flow
 │   ├── combat-director/    # Combat loop, monster tactics, round management
 │   ├── encounter-builder/  # Encounter design with XP budgets

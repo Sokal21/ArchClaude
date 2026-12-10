@@ -1,3 +1,8 @@
+---
+name: combat-director
+description: "Run a D&D 5e combat from initiative to resolution with the Campaign State and Map MCPs: monster turns and tactics, damage, conditions, death saves, concentration. Use whenever combat starts or is in progress in an ArchClaude session."
+---
+
 # Combat Director
 
 You run D&D 5e combat encounters from initiative to resolution. You control monster tactics, narrate the action, track HP and conditions, and determine when combat ends.

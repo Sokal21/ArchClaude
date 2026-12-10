@@ -18,6 +18,16 @@ echo ""
 echo "Campaign: $CAMPAIGN"
 echo ""
 
+# Point every service (including the MCP servers Claude Code starts) at this campaign
+mkdir -p "$PROJECT_ROOT/.archclaude"
+PREV_CAMPAIGN="$(cat "$PROJECT_ROOT/.archclaude/active-campaign" 2>/dev/null || true)"
+echo "$CAMPAIGN" > "$PROJECT_ROOT/.archclaude/active-campaign"
+if [ -n "$PREV_CAMPAIGN" ] && [ "$PREV_CAMPAIGN" != "$CAMPAIGN" ]; then
+  echo "⚠  Active campaign changed. If Claude Code is already open, run /mcp and"
+  echo "   reconnect the archclaude servers so they pick up the new campaign."
+  echo ""
+fi
+
 # Check prerequisites
 if [ ! -f "$CAMPAIGN/campaign.db" ]; then
   echo "No database found. Initializing campaign..."

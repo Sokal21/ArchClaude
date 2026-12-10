@@ -17,7 +17,7 @@
  *   archclaude-state-mcp --campaign /path/to/campaign
  */
 
-import { resolve } from "node:path";
+import { resolveCampaignDir } from "@archclaude/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CampaignDB, migrate } from "@archclaude/state";
@@ -37,20 +37,7 @@ import { registerEquipmentTools } from "./tools/equipment.js";
 import { registerRulesTools } from "./tools/rules.js";
 
 function getCampaignDir(): string {
-  // Check CLI args
-  const idx = process.argv.indexOf("--campaign");
-  if (idx !== -1 && process.argv[idx + 1]) {
-    return resolve(process.argv[idx + 1]);
-  }
-  // Check env var
-  if (process.env.CAMPAIGN_DIR) {
-    return resolve(process.env.CAMPAIGN_DIR);
-  }
-  console.error(
-    "Usage: archclaude-state-mcp --campaign /path/to/campaign\n" +
-      "   or: CAMPAIGN_DIR=/path/to/campaign archclaude-state-mcp",
-  );
-  process.exit(1);
+  return resolveCampaignDir({ fromUrl: import.meta.url });
 }
 
 async function main() {

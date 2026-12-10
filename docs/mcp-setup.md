@@ -10,6 +10,12 @@
 
 ## MCP Server Configuration
 
+> **In this repo you don't need to configure anything.** The checked-in `.mcp.json`
+> starts all three servers with relative paths, and each server picks the campaign
+> in this order: `--campaign` flag → `CAMPAIGN_DIR` / `ARCHCLAUDE_CAMPAIGN` env →
+> `.archclaude/active-campaign` (written by `pnpm play <dir>`) → `examples/starter-campaign`.
+> The config below is only for running the servers from outside the repo.
+
 Add to your `.claude/settings.json` or Cowork MCP configuration:
 
 ```json

@@ -32,22 +32,17 @@ import {
   CONDITION_EFFECTS, SKILL_ABILITIES,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
+import { resolveCampaignDir } from "@archclaude/shared";
 
 function getArgs() {
   const args = process.argv.slice(2);
-  let campaignDir = "";
   let port = 3500;
   let wsPort = 3100;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--campaign" && args[i + 1]) campaignDir = resolve(args[i + 1]);
     if (args[i] === "--port" && args[i + 1]) port = parseInt(args[i + 1], 10);
     if (args[i] === "--ws-port" && args[i + 1]) wsPort = parseInt(args[i + 1], 10);
   }
-  if (process.env.CAMPAIGN_DIR) campaignDir = resolve(process.env.CAMPAIGN_DIR);
-  if (!campaignDir) {
-    console.error("Usage: combat-resolver --campaign <path>");
-    process.exit(1);
-  }
+  const campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
   return { campaignDir, port, wsPort };
 }
 

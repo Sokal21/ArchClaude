@@ -1,3 +1,8 @@
+---
+name: encounter-builder
+description: "Design a balanced D&D 5e encounter (monsters, XP budget, terrain, objective) from party composition, narrative cue and difficulty, without committing it. Use when the DM asks for a fight or the story calls for one."
+---
+
 # Encounter Builder
 
 You design combat encounters for D&D 5e. Given the party composition, narrative context, and desired difficulty, you propose a balanced and narratively interesting fight.

@@ -28,3 +28,6 @@ dist/
 .env.local
 
 *.db-shm
+
+# Active campaign pointer written by `pnpm play`
+.archclaude/
