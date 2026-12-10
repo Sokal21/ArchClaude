@@ -5,9 +5,13 @@
  * haven't been run yet. Migrations are numbered sequentially (0001, 0002, ...)
  * and tracked in the schema_migrations table.
  *
- * Design: Migrations run inside a transaction. If a migration fails, the
- * entire migration is rolled back and the error propagates. Never edit a
- * migration that has shipped — add a new one.
+ * Design: all pending migrations run inside one BEGIN IMMEDIATE transaction.
+ * IMMEDIATE takes the write lock up front, so when two processes start at
+ * once (state-mcp and combat-resolver both call migrate()) the second waits,
+ * re-reads the applied versions and finds nothing left to do. If any
+ * statement fails, everything rolls back and the error propagates, leaving
+ * the DB exactly as it was. Never edit a migration that has shipped — add a
+ * new one.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -44,8 +48,7 @@ function findMigrationsDir(): string {
   );
 }
 
-function discoverMigrations(): MigrationFile[] {
-  const dir = findMigrationsDir();
+function discoverMigrations(dir: string): MigrationFile[] {
   const files = readdirSync(dir);
 
   return files
@@ -81,17 +84,26 @@ function getAppliedVersions(campaignDb: CampaignDB): Set<number> {
  * Apply all pending migrations to the campaign database.
  * Returns the number of migrations applied.
  */
-export function migrate(campaignDb: CampaignDB): number {
-  const migrations = discoverMigrations();
-  const applied = getAppliedVersions(campaignDb);
-  const pending = migrations.filter((m) => !applied.has(m.version));
+export function migrate(
+  campaignDb: CampaignDB,
+  migrationsDir: string = findMigrationsDir(),
+): number {
+  const migrations = discoverMigrations(migrationsDir);
 
-  if (pending.length === 0) return 0;
+  const run = campaignDb.db.transaction((): number => {
+    const applied = getAppliedVersions(campaignDb);
+    const pending = migrations.filter((m) => !applied.has(m.version));
+    for (const migration of pending) {
+      campaignDb.db.exec(readFileSync(migration.path, "utf-8"));
+      // Files record themselves, but don't rely on it.
+      campaignDb.db
+        .prepare(
+          "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))",
+        )
+        .run(migration.version);
+    }
+    return pending.length;
+  });
 
-  for (const migration of pending) {
-    const sql = readFileSync(migration.path, "utf-8");
-    campaignDb.db.exec(sql);
-  }
-
-  return pending.length;
+  return run.immediate();
 }
