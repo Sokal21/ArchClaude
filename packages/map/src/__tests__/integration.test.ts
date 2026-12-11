@@ -10,6 +10,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { join } from "node:path";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const SERVER_PATH = join(import.meta.dirname, "..", "..", "dist", "index.js");
 
@@ -19,10 +21,14 @@ let transport: StdioClientTransport;
 // Use a random port to avoid conflicts with running instances
 const testPort = 3100 + Math.floor(Math.random() * 900);
 
+// A throwaway campaign: without --campaign the server would use the active
+// campaign and autosave this test's map into it.
+const campaignDir = mkdtempSync(join(tmpdir(), "map-integ-"));
+
 beforeAll(async () => {
   transport = new StdioClientTransport({
     command: "node",
-    args: [SERVER_PATH, "--port", String(testPort)],
+    args: [SERVER_PATH, "--port", String(testPort), "--campaign", campaignDir],
     stderr: "pipe",
   });
 
@@ -32,6 +38,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await client.close();
+  rmSync(campaignDir, { recursive: true, force: true });
 });
 
 describe("Map MCP integration", () => {
@@ -166,5 +173,18 @@ describe("Map MCP integration", () => {
     const text = (result.content as Array<{ type: string; text: string }>)[0].text;
     expect(text).toContain("circle AoE");
     expect(text).toContain("cells affected");
+  });
+  it("autosaves the map and restores it when the server restarts", async () => {
+    await new Promise((r) => setTimeout(r, 800)); // autosave is debounced
+    expect(existsSync(join(campaignDir, "maps", "_autosave.json"))).toBe(true);
+    const second = new Client({ name: "test-client-2", version: "1.0" });
+    await second.connect(new StdioClientTransport({
+      command: "node",
+      args: [SERVER_PATH, "--port", String(testPort + 1), "--campaign", campaignDir],
+      stderr: "pipe",
+    }));
+    const map = await second.callTool({ name: "get_map", arguments: {} });
+    expect((map.content as Array<{ text: string }>)[0].text).toContain("Test Arena");
+    await second.close();
   });
 });

@@ -21,6 +21,9 @@
   - eslint + GitHub Actions CI.
   - Player UI over HTTPS (:3443, self-signed cert made by `pnpm play`) so phones can use voice input; UIs reach the resolver and hub through same-origin `/api` and `/ws` proxies.
 
+- **Web DM console** (`packages/dm-server`, :3300): one long-lived headless Claude Code process (`claude -p`, stream-json, the user's login, project skills + MCP, `dontAsk` permissions limited to the archclaude tools and the campaign folder). Player actions trigger turns automatically (debounced); the DM chats, pauses Auto or stops a turn from the browser; TV/phones show when the DM is thinking. Battle maps autosave.
+- **Combat engine** (code resolves, Claude decides): monster attacks and area effects rolled by the engine, stored stat blocks, hit dice and class resources, 5e 2014 rules.
+
 ## Pending
 
 See beads. The main ones:

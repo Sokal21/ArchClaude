@@ -13,8 +13,11 @@
  */
 
 import { join, dirname } from "node:path";
+import { existsSync } from "node:fs";
 import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
 import { connectOrHost, getOrCreateHubToken, type HubMessage } from "@archclaude/hub";
+
+const AUTOSAVE_ID = "_autosave";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -75,11 +78,35 @@ async function main() {
     });
   }
 
+  // Every change is autosaved to <campaign>/maps/_autosave.json and restored
+  // on startup, so the battle map survives restarts of Claude or this server.
+  let autosaveTimer: NodeJS.Timeout | null = null;
+  function scheduleAutosave(): void {
+    if (!campaignDir) return;
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      try {
+        store.saveMap(campaignDir, AUTOSAVE_ID);
+      } catch (err) {
+        console.error("[map] autosave failed:", (err as Error).message);
+      }
+    }, 500);
+  }
+
   function broadcastEvent(event: MapEvent): void {
     hub.publish(event as unknown as HubMessage);
+    scheduleAutosave();
   }
 
   const store = new MapStore(broadcastEvent);
+  if (campaignDir && existsSync(join(campaignDir, "maps", `${AUTOSAVE_ID}.json`))) {
+    try {
+      store.loadMap(AUTOSAVE_ID, campaignDir);
+      console.error("[map] restored the last battle map from the autosave");
+    } catch (err) {
+      console.error("[map] could not restore the autosave:", (err as Error).message);
+    }
+  }
 
   // MCP server
   const server = new McpServer({

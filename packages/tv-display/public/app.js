@@ -50,6 +50,10 @@ function connect() {
 
 function handleEvent(event) {
   switch (event.type) {
+    case "dm_status":
+      document.getElementById("dm-thinking").classList.toggle("hidden", event.payload?.state !== "thinking");
+      break;
+
     case "narration_text":
       addNarration("dm", event.payload.text, event.payload.intensity);
       break;

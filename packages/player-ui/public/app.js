@@ -75,6 +75,9 @@ function connectWs() {
     if (msg.type === "initiative_update") renderInitiative(msg.payload.order, msg.payload.current_index);
     if (msg.type === "party_status_update") renderPartyStatus(msg.payload.pcs);
     if (msg.type === "narration_text") renderNarration(msg.payload.text, msg.payload.intensity);
+    if (msg.type === "dm_status") {
+      document.getElementById("dm-thinking").classList.toggle("hidden", msg.payload?.state !== "thinking");
+    }
     if (msg.type === "combat_action_resolved") {
       addToLog(msg.payload);
       refreshCombatState(); // refresh HP bars etc

@@ -32,3 +32,6 @@ dist/
 # Active campaign pointer written by `pnpm play`
 .archclaude/
 *.tsbuildinfo
+
+# Battle map autosave (restored on restart; not campaign content)
+**/maps/_autosave.json

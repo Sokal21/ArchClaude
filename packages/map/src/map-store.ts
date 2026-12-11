@@ -68,11 +68,11 @@ export class MapStore {
     emit(this.emitter, "map_cleared", {});
   }
 
-  saveMap(campaignDir?: string): string | null {
+  saveMap(campaignDir?: string, fileId?: string): string | null {
     if (!this.map || !campaignDir) return null;
     const mapsDir = join(campaignDir, "maps");
     if (!existsSync(mapsDir)) mkdirSync(mapsDir, { recursive: true });
-    const path = join(mapsDir, `${this.map.id}.json`);
+    const path = join(mapsDir, `${fileId ?? this.map.id}.json`);
     writeFileSync(path, JSON.stringify(this.serializeMap(), null, 2));
     return path;
   }

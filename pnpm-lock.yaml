@@ -99,6 +99,28 @@ importers:
         specifier: ^3.2.0
         version: 3.2.4(@types/node@22.19.17)
 
+  packages/dm-server:
+    dependencies:
+      '@archclaude/hub':
+        specifier: workspace:*
+        version: link:../hub
+      '@archclaude/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@archclaude/state':
+        specifier: workspace:*
+        version: link:../state
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.4(@types/node@22.19.17)
+
   packages/hub:
     dependencies:
       '@archclaude/shared':
@@ -2061,7 +2083,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 25.6.0
+      '@types/node': 22.19.17
 
   '@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@9.39.4)(typescript@5.9.3))(eslint@9.39.4)(typescript@5.9.3)':
     dependencies:

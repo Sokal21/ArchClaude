@@ -1,0 +1,28 @@
+{
+  "name": "@archclaude/dm-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs Claude as the DM headless (claude -p) and serves the DM console web UI",
+  "bin": {
+    "archclaude-dm-server": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@archclaude/hub": "workspace:*",
+    "@archclaude/shared": "workspace:*",
+    "@archclaude/state": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

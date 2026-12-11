@@ -36,7 +36,7 @@ if [ ! -f "$CAMPAIGN/campaign.db" ]; then
 fi
 
 # Check build
-if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ] || [ ! -f "$PROJECT_ROOT/packages/hub/dist/cli.js" ]; then
+if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ] || [ ! -f "$PROJECT_ROOT/packages/hub/dist/cli.js" ] || [ ! -f "$PROJECT_ROOT/packages/dm-server/dist/index.js" ]; then
   echo "Packages not built. Building..."
   cd "$PROJECT_ROOT" && pnpm build
   echo ""
@@ -98,6 +98,19 @@ node "$PROJECT_ROOT/packages/tv-display/server.js" --port 3200 &
 PIDS+=($!)
 echo "  ✓ TV Display            → http://localhost:3200"
 
+# 4. DM console (port 3300, this machine only) — Claude runs as the DM here
+DM_ENABLED=1
+if [ "${ARCHCLAUDE_NO_DM:-}" = "1" ]; then
+  DM_ENABLED=0
+elif ! command -v claude >/dev/null 2>&1; then
+  DM_ENABLED=0
+  echo "  ✗ DM console            (the 'claude' command isn't installed; install Claude Code and log in)"
+else
+  node "$PROJECT_ROOT/packages/dm-server/dist/index.js" --campaign "$CAMPAIGN" --port 3300 &
+  PIDS+=($!)
+  echo "  ✓ DM console            → http://localhost:3300"
+fi
+
 # Brief pause to let services start
 sleep 1
 
@@ -113,8 +126,14 @@ echo "  Player UI:   http://localhost:3400"
 echo "  TV Display:  http://localhost:3200"
 echo "  Table PIN:   $PIN   (players enter it once in the Player UI)"
 echo ""
+if [ "$DM_ENABLED" = "1" ]; then
+echo "  DM console:  http://localhost:3300   ← open it and press 'Empezar sesión'"
+echo "               Claude answers players on its own when they act (Auto)."
+echo "               It uses your Claude Code login; don't run a second DM in the terminal."
+else
 echo "  Open Claude Code in this repo and say: 'Start a D&D session'"
 echo "  (the MCP servers start with it)."
+fi
 echo ""
 echo "  Press Ctrl+C to stop all services."
 echo "════════════════════════════════════════════════════════════"

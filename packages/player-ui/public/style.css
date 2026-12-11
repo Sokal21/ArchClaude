@@ -183,3 +183,8 @@ h3 { color: #888; font-size: 11px; text-transform: uppercase; margin-bottom: 6px
 
 /* Generic: elements toggled from JS (second d20, damage phase...) */
 .hidden { display: none !important; }
+
+/* "The DM is thinking…" while Claude works on a turn (dm_status from the DM server) */
+.dm-thinking { color: #d9a441; font-style: italic; margin: 6px 0; animation: dm-pulse 1.6s infinite; }
+.dm-thinking.hidden { display: none; }
+@keyframes dm-pulse { 50% { opacity: .45; } }

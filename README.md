@@ -1,6 +1,6 @@
 # ArchClaude
 
-An AI Dungeon Master for in-person D&D 5e. Claude, running in Claude Code, narrates, voices NPCs, runs monsters and adjudicates. The campaign's mechanical state (HP, conditions, initiative, quests, memory) lives in a SQLite database Claude reaches through MCP servers. A TV shows the map and narration; players act from their phones.
+An AI Dungeon Master for in-person D&D 5e. Claude narrates, voices NPCs, runs monsters and adjudicates, driven from a web console (it runs Claude Code headless with your own login). The campaign's mechanical state (HP, conditions, initiative, quests, memory) lives in a SQLite database Claude reaches through MCP servers. A TV shows the map and narration; players act from their phones.
 
 ## How a session works
 
@@ -12,8 +12,8 @@ An AI Dungeon Master for in-person D&D 5e. Claude, running in Claude Code, narra
 ```
 
 1. Players roll real dice and enter the results in the Player UI. Attacks, saves, checks and damage are resolved with the PC's real modifiers and applied right away; spells and free actions are queued.
-2. The human DM types "continue" in Claude Code. Claude reads the queue, narrates what happened, runs the monsters and updates the state through MCP tools.
-3. Narration, initiative, HP and the battle map appear on the TV and the phones.
+2. A few seconds after players act, the DM server wakes Claude (Auto mode). Claude reads the queue, narrates what happened, runs the monsters and updates the state through MCP tools. The human DM steers from the DM console: talk to Claude, start/end the session, pause Auto, stop a turn.
+3. Narration, initiative, HP and the battle map appear on the TV and the phones; they show "The DM is thinking…" while Claude works.
 
 ## Quick start
 
@@ -25,16 +25,13 @@ pnpm build
 pnpm play                      # or: pnpm play ./path/to/your-campaign
 ```
 
-`pnpm play` starts the event hub, the combat resolver, the Player UI and the TV display, and prints the phone URL and the **table PIN**. Then, in another terminal:
+`pnpm play` starts the event hub, the combat resolver, the Player UI, the TV display and the **DM console**, and prints the phone URL and the **table PIN**.
 
-```bash
-claude                         # in this repo; the MCP servers start automatically
-> Start a D&D session
-```
+- **DM console** (this computer only): `http://localhost:3300`. Press *Empezar sesión*. Claude runs there as the DM, using your Claude Code login (`claude` must be installed and logged in); it counts against your plan like the terminal does.
+- **TV**: `http://localhost:3200`.
+- **Phones**: the printed LAN URL, `http://<your-ip>:3400`, or `https://<your-ip>:3443` for voice input (accept the self-signed certificate once). Players enter the PIN once.
 
-Open `http://localhost:3200` on the TV and the printed LAN URL on each phone: `http://<your-ip>:3400`, or `https://<your-ip>:3443` to use voice input (accept the self-signed certificate warning once). Players enter the PIN once.
-
-The first time, Claude Code asks you to approve the three project MCP servers in `.mcp.json`. If the archclaude tools are missing, run `pnpm build` and `/mcp` to reconnect.
+You can still play from the terminal instead (`ARCHCLAUDE_NO_DM=1 pnpm play`, then `claude` in this repo and "Start a D&D session"); don't run both DMs at once. If the archclaude tools are missing in the terminal, run `pnpm build` and `/mcp` to reconnect.
 
 ## Campaigns
 
@@ -72,6 +69,7 @@ Every service picks the campaign the same way: `--campaign` flag → `CAMPAIGN_D
 | `bestiary` | Bestiary MCP: SRD monsters, spells, conditions, equipment (Open5e cache) + homebrew |
 | `map` | Map MCP: grid, tokens, line of sight, AoE; publishes to the hub |
 | `hub` | WebSocket event hub on :3100 for the screens |
+| `dm-server` | DM console on :3300: runs Claude headless as the DM, auto-turns on player actions |
 | `combat-resolver` | HTTP API on :3500 used by the Player UI |
 | `player-ui` | Phone UI: pick PC, attack, cast, save, check, free actions, voice input |
 | `tv-display` | Battle map, initiative, party HP and narration log for the TV |
@@ -93,7 +91,8 @@ Everything listens on your LAN.
 
 - Voice input on phones needs the HTTPS URL (`:3443`, self-signed certificate from `.archclaude/tls/`). iOS Safari's speech recognition support is limited.
 - The `voice` package (Whisper STT / ElevenLabs-Piper TTS) isn't functional yet.
-- Battle maps live in memory: use `save_map` / `load_map` to keep them across restarts.
+- The battle map is autosaved to `<campaign>/maps/_autosave.json` and restored on restart; `save_map` / `load_map` keep named maps.
+- The DM console listens on localhost only: whoever opens it controls the game.
 
 ## Development
 
