@@ -18,13 +18,19 @@
 import { createServer, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { timingSafeEqual } from "node:crypto";
 import { join, resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CampaignDB, migrate, ActionQueueDAL } from "@archclaude/state";
-import { resolveCampaignDir, findRepoRoot } from "@archclaude/shared";
-import { connectOrHost, getOrCreateHubToken, DEFAULT_HUB_PORT } from "@archclaude/hub";
+import { CampaignDB, migrate, ActionQueueDAL, PCDAL, indexCampaign } from "@archclaude/state";
+import { resolveCampaignDir, findRepoRoot, ACTIVE_CAMPAIGN_FILE } from "@archclaude/shared";
+import { connectOrHost, getOrCreateHubToken, getOrCreateTablePin, DEFAULT_HUB_PORT } from "@archclaude/hub";
 import { ClaudeSession, type DMEvent } from "./claude-session.js";
 import { AutoTrigger, autoPrompt, type PendingAction } from "./auto-trigger.js";
+import { Table, TableError, TABLE_FILE, listCampaigns, isKnownCampaign, slugify, campaignName } from "./table.js";
+
+const execFileAsync = promisify(execFile);
 
 const SYSTEM_PROMPT = `You are running headless as the Dungeon Master of an ArchClaude table, driven from a web console. Nobody reads a terminal.
 - Plain messages come from the human DM through the DM console. Messages starting with [AUTO] are sent automatically when players act in the Player UI.
@@ -47,33 +53,39 @@ function getArgs() {
   };
 }
 
+/** Auto mode, and Claude's conversation per campaign (switching back resumes it). */
 interface SessionFile {
-  campaign_dir: string;
-  session_id: string | null;
   auto: boolean;
+  sessions: Record<string, string | null>;
 }
 
 async function main() {
   const { port, host, hubPort, model } = getArgs();
   const here = fileURLToPath(import.meta.url);
   const repoRoot = findRepoRoot(here) ?? process.cwd();
-  const campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
+  let campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
+  // The MCP servers Claude starts inherit this, so they always follow the console's campaign.
+  process.env.ARCHCLAUDE_CAMPAIGN = campaignDir;
   const publicDir = resolve(here, "..", "..", "public");
   const themeDir = resolve(here, "..", "..", "..", "ui-theme");
+  const cliEntry = resolve(here, "..", "..", "..", "cli", "dist", "index.js");
+  const tablePin = process.env.ARCHCLAUDE_TABLE_PIN || getOrCreateTablePin(repoRoot);
 
-  const db = new CampaignDB(campaignDir);
+  let db = new CampaignDB(campaignDir);
   migrate(db);
-  const queue = new ActionQueueDAL(db.db);
+  let queue = new ActionQueueDAL(db.db);
+  let pcs = new PCDAL(db.db);
   const pendingActions = (): PendingAction[] =>
     queue.listPending().map((a) => ({ id: a.id, player_id: a.player_id, action_type: a.action_type, payload: a.payload_json }));
 
-  // ── Persisted DM state (conversation id, auto mode) per campaign ──
+  // ── Persisted DM state (conversation id per campaign, auto mode) ──
   const stateFile = join(repoRoot, ".archclaude", "dm-session.json");
-  let saved: SessionFile = { campaign_dir: campaignDir, session_id: null, auto: true };
+  let saved: SessionFile = { auto: true, sessions: {} };
   if (existsSync(stateFile)) {
     try {
-      const s = JSON.parse(readFileSync(stateFile, "utf-8")) as SessionFile;
-      if (s.campaign_dir === campaignDir) saved = s;
+      const s = JSON.parse(readFileSync(stateFile, "utf-8")) as Partial<SessionFile> & { campaign_dir?: string; session_id?: string | null };
+      saved = { auto: s.auto ?? true, sessions: s.sessions ?? {} };
+      if (s.campaign_dir && s.session_id) saved.sessions[s.campaign_dir] ??= s.session_id; // older single-campaign file
     } catch { /* start fresh */ }
   }
   const persist = () => {
@@ -110,8 +122,28 @@ async function main() {
   const publishStatus = (state: "thinking" | "idle") =>
     hub.publish({ type: "dm_status", payload: { state } });
 
+  // ── The table: campaign, open/closed, who plays whom ──
+  const publishTable = () => hub.publish({ type: "table_state", payload: { ...table.view() } });
+  const table = new Table(join(repoRoot, TABLE_FILE), campaignDir, () => {
+    publishTable();
+    pushState();
+  });
+  publishTable();
+  setInterval(publishTable, 15000); // the hub keeps it sticky; this covers a hub restart
+
+  const pinOk = (given: string | string[] | undefined) => {
+    const a = Buffer.from(String(given ?? ""));
+    const b = Buffer.from(tablePin);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  const seatToken = (req: import("node:http").IncomingMessage) => {
+    const t = req.headers["x-seat-token"];
+    return typeof t === "string" && t ? t : undefined;
+  };
+  const characters = () => pcs.listActive().map((pc) => ({ id: pc.id, name: pc.name, class: pc.class, level: pc.level }));
+
   // ── Claude ──
-  const claude = new ClaudeSession(
+  const makeClaude = (dir: string) => new ClaudeSession(
     {
       cwd: repoRoot,
       mcpConfig: join(repoRoot, ".mcp.json"),
@@ -125,23 +157,24 @@ async function main() {
         "Glob",
         "Grep",
         // Session summaries and campaign notes are written inside the campaign only.
-        `Edit(/${campaignDir}/**)`,
-        `Write(/${campaignDir}/**)`,
+        `Edit(/${dir}/**)`,
+        `Write(/${dir}/**)`,
       ],
       appendSystemPrompt: SYSTEM_PROMPT,
       model,
       onEvent: emit,
       onSessionId: (id) => {
-        saved.session_id = id;
+        saved.sessions[dir] = id;
         persist();
       },
     },
-    saved.session_id,
+    saved.sessions[dir] ?? null,
   );
+  let claude = makeClaude(campaignDir);
 
   // ── Turn scheduling: DM messages first, then player-triggered turns ──
   const dmInbox: string[] = [];
-  const trigger = new AutoTrigger();
+  let trigger = new AutoTrigger();
   trigger.markSeen(queue.listPending().map((a) => a.id)); // don't fire on stale actions at boot
   let autoBatch: PendingAction[] | null = null;
   let busy = false;
@@ -151,6 +184,9 @@ async function main() {
     auto: saved.auto,
     session_id: claude.id,
     campaign_dir: campaignDir,
+    campaign_name: campaignName(campaignDir),
+    table: table.view(),
+    characters: characters(),
     model: model ?? "default",
     inbox: dmInbox.length,
     cost_usd: Math.round(costUsd * 10000) / 10000,
@@ -193,6 +229,46 @@ async function main() {
   }, 1000);
   setInterval(pushState, 5000);
 
+  // ── Campaigns ──
+  /** Creates the database the first time, and picks up character sheets edited since. */
+  const prepareCampaign = async (dir: string) => {
+    if (!existsSync(join(dir, "campaign.db"))) {
+      await execFileAsync(process.execPath, [cliEntry, "init", dir]);
+      return;
+    }
+    const d = new CampaignDB(dir);
+    try {
+      migrate(d);
+      indexCampaign(d);
+    } finally {
+      d.close();
+    }
+  };
+
+  const switchCampaign = async (dir: string) => {
+    await prepareCampaign(dir);
+    dmInbox.length = 0;
+    autoBatch = null;
+    claude.close();
+    db.close();
+    campaignDir = dir;
+    process.env.ARCHCLAUDE_CAMPAIGN = dir;
+    // The combat resolver watches this file and reopens the new campaign.
+    writeFileSync(join(repoRoot, ACTIVE_CAMPAIGN_FILE), dir + "\n");
+    db = new CampaignDB(dir);
+    migrate(db);
+    queue = new ActionQueueDAL(db.db);
+    pcs = new PCDAL(db.db);
+    trigger = new AutoTrigger();
+    trigger.markSeen(queue.listPending().map((a) => a.id));
+    claude = makeClaude(dir);
+    history.length = 0;
+    costUsd = 0;
+    table.setCampaign(dir);
+    emit({ type: "log", text: `Campaña: ${campaignName(dir)}` });
+    pushState();
+  };
+
   // ── HTTP ──
   const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -224,6 +300,63 @@ async function main() {
         return;
       }
       if (path === "/api/state" && req.method === "GET") return json(res, stateSnapshot());
+
+      // ── Phones (reached through the Player UI's proxy): see the table, take a seat ──
+      if (path === "/api/table" && req.method === "GET") {
+        const seat = table.seatOf(seatToken(req));
+        return json(res, { ...table.view(), characters: characters(), you: seat ? { pc_id: seat.pc_id, pc_name: seat.pc_name, player: seat.player } : null });
+      }
+      if (path === "/api/table/claim" && req.method === "POST") {
+        if (!pinOk(req.headers["x-table-pin"])) return json(res, { error: "Wrong or missing table PIN", pin_required: true }, 401);
+        const { pc_id, player } = await readBody(req);
+        const pc = characters().find((c) => c.id === Number(pc_id));
+        if (!pc) return json(res, { error: "Ese personaje no está en esta campaña." }, 404);
+        const token = table.claim(pc, String(player ?? ""), seatToken(req));
+        return json(res, { token, pc_id: pc.id, pc_name: pc.name });
+      }
+      if (path === "/api/table/release" && req.method === "POST") {
+        const token = seatToken(req);
+        return json(res, { released: token ? table.release(token) : false });
+      }
+
+      // ── Console only (this server listens on localhost; the proxy forwards /api/table alone) ──
+      if (path === "/api/console/campaigns" && req.method === "GET") {
+        return json(res, { active: campaignDir, campaigns: listCampaigns(repoRoot, [campaignDir]) });
+      }
+      if (path === "/api/console/campaign" && req.method === "POST") {
+        const { dir } = await readBody(req);
+        if (typeof dir !== "string" || !isKnownCampaign(repoRoot, dir, [campaignDir])) return json(res, { error: "Unknown campaign" }, 400);
+        if (resolve(dir) !== campaignDir) await switchCampaign(resolve(dir));
+        return json(res, { active: campaignDir });
+      }
+      if (path === "/api/console/campaign/new" && req.method === "POST") {
+        const { name } = await readBody(req);
+        const title = typeof name === "string" ? name.trim().slice(0, 80) : "";
+        const slug = slugify(title);
+        if (!slug) return json(res, { error: "Poné un nombre para la campaña." }, 400);
+        const dir = join(repoRoot, "campaigns", slug);
+        if (existsSync(dir)) return json(res, { error: `Ya existe una campaña en campaigns/${slug}.` }, 409);
+        await execFileAsync(process.execPath, [cliEntry, "init", dir]);
+        const metaFile = join(dir, "campaign.json");
+        const meta = JSON.parse(readFileSync(metaFile, "utf-8")) as Record<string, unknown>;
+        writeFileSync(metaFile, JSON.stringify({ ...meta, name: title, system: "5e-2014" }, null, 2) + "\n");
+        await switchCampaign(dir);
+        return json(res, { active: campaignDir });
+      }
+      if (path === "/api/console/table" && req.method === "POST") {
+        const { open } = await readBody(req);
+        if (open) {
+          // Pick up character sheets written since the campaign was loaded.
+          indexCampaign(db);
+          table.open();
+        } else table.close();
+        return json(res, table.view());
+      }
+      if (path === "/api/console/kick" && req.method === "POST") {
+        const { pc_id } = await readBody(req);
+        return json(res, { freed: table.kick(Number(pc_id)) });
+      }
+
       if (path === "/api/message" && req.method === "POST") {
         const { text } = await readBody(req);
         if (typeof text !== "string" || !text.trim()) return json(res, { error: "text is required" }, 400);
@@ -250,7 +383,7 @@ async function main() {
         dmInbox.length = 0;
         autoBatch = null;
         claude.reset();
-        saved.session_id = null;
+        saved.sessions[campaignDir] = null;
         persist();
         history.length = 0;
         costUsd = 0;
@@ -271,6 +404,7 @@ async function main() {
       res.writeHead(200, { "Content-Type": MIME[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-cache" });
       res.end(await readFile(file));
     } catch (err) {
+      if (err instanceof TableError) return json(res, { error: err.message }, err.status);
       json(res, { error: (err as Error).message }, 500);
     }
   });
@@ -278,7 +412,8 @@ async function main() {
   server.listen(port, host, () => {
     console.log(`DM console: http://${host === "0.0.0.0" ? "localhost" : host}:${port}`);
     console.log(`Campaign: ${campaignDir}`);
-    console.log(`Auto mode: ${saved.auto ? "on" : "off"}${saved.session_id ? ` · resuming conversation ${saved.session_id}` : ""}`);
+    const sid = saved.sessions[campaignDir];
+    console.log(`Auto mode: ${saved.auto ? "on" : "off"}${sid ? ` · resuming conversation ${sid}` : ""}`);
   });
 
   const shutdown = () => {

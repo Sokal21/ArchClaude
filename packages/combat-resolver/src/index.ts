@@ -18,11 +18,12 @@
  *   POST /api/action/free       — free-text action (queued for AI)
  *
  * Usage:
- *   combat-resolver --campaign ./my-campaign [--port 3500] [--ws-port 3100]
+ *   combat-resolver --campaign ./my-campaign [--port 3500] [--ws-port 3100] [--follow-table]
  */
 
 import { createServer } from "node:http";
-import { dirname } from "node:path";
+import { dirname, join, isAbsolute, resolve } from "node:path";
+import { existsSync, readFileSync, watchFile } from "node:fs";
 import {
   CampaignDB, migrate,
   PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL, SessionDAL, CombatEngine,
@@ -32,7 +33,7 @@ import {
   type Cover, type TargetRef,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
-import { resolveCampaignDir, findRepoRoot, EVENT_TYPES } from "@archclaude/shared";
+import { resolveCampaignDir, findRepoRoot, EVENT_TYPES, ACTIVE_CAMPAIGN_FILE } from "@archclaude/shared";
 import { connectOrHost, getOrCreateHubToken, getOrCreateTablePin } from "@archclaude/hub";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -49,24 +50,57 @@ function getArgs() {
   return { campaignDir, port, wsPort };
 }
 
+/** Everything the routes need from one campaign's database. */
+function openCampaign(dir: string) {
+  const db = new CampaignDB(dir);
+  migrate(db);
+  return {
+    dir,
+    db,
+    pcDal: new PCDAL(db.db),
+    combatDal: new CombatDAL(db.db),
+    equipDal: new PCEquipmentDAL(db.db),
+    queueDal: new ActionQueueDAL(db.db),
+    engine: new CombatEngine(db.db),
+    eventDal: new EventDAL(db.db),
+    sessionDal: new SessionDAL(db.db),
+  };
+}
+
 async function main() {
   const { campaignDir, port, wsPort } = getArgs();
-
-  const db = new CampaignDB(campaignDir);
-  migrate(db);
-
-  const pcDal = new PCDAL(db.db);
-  const combatDal = new CombatDAL(db.db);
-  const equipDal = new PCEquipmentDAL(db.db);
-  const queueDal = new ActionQueueDAL(db.db);
-  const engine = new CombatEngine(db.db);
+  let ctx = openCampaign(campaignDir);
   const targetRef = (type: string | undefined, id: number): TargetRef =>
     ({ kind: type === "pc" ? "pc" : "npc_instance", id });
-  const eventDal = new EventDAL(db.db);
-  const sessionDal = new SessionDAL(db.db);
 
   // Publish results to the event hub (TV display + Player UI)
   const repoRoot = findRepoRoot(dirname(fileURLToPath(import.meta.url))) ?? process.cwd();
+
+  // With --follow-table (pnpm play), the DM console is in charge: it switches
+  // campaigns by rewriting the active-campaign file and opens/closes the table.
+  const followTable = process.argv.includes("--follow-table");
+  const activeFile = join(repoRoot, ACTIVE_CAMPAIGN_FILE);
+  if (followTable) watchFile(activeFile, { interval: 1000 }, () => {
+    let next: string;
+    try {
+      const p = readFileSync(activeFile, "utf-8").trim();
+      next = isAbsolute(p) ? p : resolve(repoRoot, p);
+    } catch { return; }
+    if (!next || next === ctx.dir || !existsSync(join(next, "campaign.db"))) return;
+    const old = ctx;
+    ctx = openCampaign(next);
+    old.db.close();
+    console.log(`Campaign: ${next}`);
+  });
+
+  // The DM opens the table from the console; until then, phones can't roll.
+  const tableFile = join(repoRoot, ".archclaude", "table.json");
+  const tableClosed = () => {
+    if (!followTable || !existsSync(tableFile)) return false; // no DM console: nothing to wait for
+    try {
+      return (JSON.parse(readFileSync(tableFile, "utf-8")) as { status?: string }).status === "closed";
+    } catch { return false; }
+  };
   const hub = await connectOrHost({ port: wsPort, token: getOrCreateHubToken(repoRoot) });
   const tablePin = process.env.ARCHCLAUDE_TABLE_PIN || getOrCreateTablePin(repoRoot);
 
@@ -87,14 +121,14 @@ async function main() {
    */
   function reportResolved(payload: Record<string, unknown> & { type: string }) {
     broadcast("combat_action_resolved", payload);
-    queueDal.enqueue({
+    ctx.queueDal.enqueue({
       player_id: String(payload.attacker ?? payload.pc ?? "player"),
       action_type: `resolved_${payload.type}`,
       payload: { ...payload, already_applied: true },
     });
     if (payload.type === "damage") {
-      const session = sessionDal.list().at(-1);
-      eventDal.append({
+      const session = ctx.sessionDal.list().at(-1);
+      ctx.eventDal.append({
         session_id: session?.id ?? null,
         source: "player",
         type: EVENT_TYPES.DAMAGE_DEALT,
@@ -125,7 +159,13 @@ async function main() {
       res.end(JSON.stringify({ error: "Wrong or missing table PIN", pin_required: true }));
       return;
     }
+    if (req.method === "POST" && tableClosed()) {
+      res.writeHead(409, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "La mesa está cerrada: esperá a que el DM la abra.", table_closed: true }));
+      return;
+    }
 
+    const { pcDal, combatDal, equipDal, queueDal, engine } = ctx;
     try {
       // Parse JSON body for POST
       let body: Record<string, unknown> = {};
@@ -510,11 +550,11 @@ async function main() {
   server.listen(port, () => {
     console.log(`Combat Resolver API: http://localhost:${port}`);
     console.log(`Table PIN: ${tablePin}`);
-    console.log(`Campaign: ${campaignDir}`);
+    console.log(`Campaign: ${ctx.dir}`);
   });
 
   process.on("SIGINT", () => {
-    db.close();
+    ctx.db.close();
     void hub.close();
     server.close();
     process.exit(0);

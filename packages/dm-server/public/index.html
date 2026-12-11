@@ -27,7 +27,7 @@
       <div id="feed" aria-live="polite">
         <div id="empty" class="empty-state">
           <span class="k-medallion big" aria-hidden="true"></span>
-          <p>La mesa está lista. Apretá <b>Empezar sesión</b> o escribile a Claude.</p>
+          <p>Elegí la campaña y apretá <b>Abrir la mesa</b>. Cuando los jugadores tengan su personaje, <b>Empezar sesión</b>.</p>
         </div>
       </div>
       <form id="composer">
@@ -37,10 +37,26 @@
     </section>
 
     <aside class="k-frame-tall">
+      <h2>Mesa <span id="table-status" class="k-pill small-pill">Cerrada</span></h2>
+      <div class="k-divider" aria-hidden="true"></div>
+      <label class="field-label" for="campaign">Campaña</label>
+      <div class="campaign-row">
+        <select id="campaign" class="k-input"></select>
+        <button id="new-campaign" class="k-btn" type="button" title="Crear una campaña nueva">Nueva</button>
+      </div>
+      <form id="new-campaign-form" class="campaign-row hidden">
+        <input id="new-campaign-name" class="k-input" placeholder="Nombre de la campaña" maxlength="80" required>
+        <button class="k-btn primary" type="submit">Crear</button>
+      </form>
+      <p id="campaign-msg" class="muted small hidden"></p>
+      <button id="table-toggle" class="k-btn primary wide-btn" type="button">Abrir la mesa</button>
+      <p class="muted small" id="table-hint">Con la mesa abierta, cada jugador elige su personaje desde el celular.</p>
+      <ul id="seats"></ul>
+
       <h2>Partida</h2>
       <div class="k-divider" aria-hidden="true"></div>
       <div class="quick">
-        <button class="k-btn primary wide" data-prompt="Arrancá la sesión: seguí el checklist de inicio de dm-orchestrator (con recap si hay sesiones anteriores) y narrá la apertura en la TV.">Empezar sesión</button>
+        <button id="start-session" class="k-btn primary wide" data-prompt="Arrancá la sesión: seguí el checklist de inicio de dm-orchestrator (con recap si hay sesiones anteriores) y narrá la apertura en la TV.">Empezar sesión</button>
         <button class="k-btn" data-prompt="Continuá.">Continuar</button>
         <button class="k-btn" data-prompt="Narrá en la TV un recap corto de lo que pasó hasta ahora en esta sesión.">Recap</button>
         <button class="k-btn wide" data-prompt="Terminá la sesión: escribí el resumen (session-summary), llamá end_session y despedí a la mesa en la TV.">Terminar sesión</button>

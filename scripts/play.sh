@@ -2,13 +2,16 @@
 # ArchClaude — Start all services for a campaign session
 #
 # Usage: pnpm play [campaign-path]
-# Default: ./examples/starter-campaign
+# Default: the campaign last chosen in the DM console (or with pnpm play <dir>),
+# else ./examples/starter-campaign
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-CAMPAIGN="${1:-$PROJECT_ROOT/examples/starter-campaign}"
+LAST_CAMPAIGN="$(cat "$PROJECT_ROOT/.archclaude/active-campaign" 2>/dev/null || true)"
+[ -n "$LAST_CAMPAIGN" ] && [ ! -f "$LAST_CAMPAIGN/campaign.json" ] && LAST_CAMPAIGN=""
+CAMPAIGN="${1:-${LAST_CAMPAIGN:-$PROJECT_ROOT/examples/starter-campaign}}"
 CAMPAIGN="$(cd "$CAMPAIGN" 2>/dev/null && pwd || echo "$CAMPAIGN")"
 
 echo "╔══════════════════════════════════════╗"
@@ -84,7 +87,7 @@ if [ ! -f "$TLS_DIR/cert.pem" ] && command -v openssl >/dev/null 2>&1; then
 fi
 
 # 1. Combat Resolver API (port 3500)
-node "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" --campaign "$CAMPAIGN" --port 3500 &
+node "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" --campaign "$CAMPAIGN" --port 3500 --follow-table &
 PIDS+=($!)
 echo "  ✓ Combat Resolver API   → http://localhost:3500"
 
@@ -102,8 +105,10 @@ echo "  ✓ TV Display            → http://localhost:3200"
 DM_ENABLED=1
 if [ "${ARCHCLAUDE_NO_DM:-}" = "1" ]; then
   DM_ENABLED=0
+  rm -f "$PROJECT_ROOT/.archclaude/table.json"  # no console to open the table: phones play freely
 elif ! command -v claude >/dev/null 2>&1; then
   DM_ENABLED=0
+  rm -f "$PROJECT_ROOT/.archclaude/table.json"
   echo "  ✗ DM console            (the 'claude' command isn't installed; install Claude Code and log in)"
 else
   node "$PROJECT_ROOT/packages/dm-server/dist/index.js" --campaign "$CAMPAIGN" --port 3300 &
@@ -127,7 +132,7 @@ echo "  TV Display:  http://localhost:3200"
 echo "  Table PIN:   $PIN   (players enter it once in the Player UI)"
 echo ""
 if [ "$DM_ENABLED" = "1" ]; then
-echo "  DM console:  http://localhost:3300   ← open it and press 'Empezar sesión'"
+echo "  DM console:  http://localhost:3300   ← pick the campaign, open the table, then 'Empezar sesión'"
 echo "               Claude answers players on its own when they act (Auto)."
 echo "               It uses your Claude Code login; don't run a second DM in the terminal."
 else

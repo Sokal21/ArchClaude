@@ -49,7 +49,7 @@ export interface HubMessage {
 }
 
 /** Latest-only message types: a new one replaces the old in the replay cache. */
-const STICKY_TYPES = new Set(["initiative_update", "party_status_update", "dm_status"]);
+const STICKY_TYPES = new Set(["initiative_update", "party_status_update", "dm_status", "table_state"]);
 /** Log-like message types: the last LOG_LIMIT are replayed to late joiners. */
 const LOG_TYPES = new Set(["narration_text", "combat_action_resolved", "player_action_submitted"]);
 const LOG_LIMIT = 30;

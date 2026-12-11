@@ -13,6 +13,24 @@
     <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/></symbol>
   </svg>
 
+  <!-- Before play: wait for the DM to open the table, then take a character -->
+  <div id="lobby" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+    <div class="lobby-card k-parchment">
+      <span class="k-medallion lobby-medal" aria-hidden="true"></span>
+      <h1 id="lobby-title">Esperando al DM</h1>
+      <p id="lobby-campaign" class="lobby-campaign"></p>
+      <div id="lobby-waiting">
+        <p class="lobby-text">El DM todavía no abrió la mesa. Esta pantalla se actualiza sola cuando lo haga.</p>
+      </div>
+      <form id="lobby-join" class="hidden">
+        <label class="stack">Tu nombre<input id="lobby-player" type="text" maxlength="40" autocomplete="nickname" placeholder="Cómo te llaman en la mesa"></label>
+        <p class="lobby-text">Elegí tu personaje:</p>
+        <div id="lobby-characters"></div>
+        <p id="lobby-error" class="lobby-error hidden" role="alert"></p>
+      </form>
+    </div>
+  </div>
+
   <div id="app">
     <header id="masthead">
       <h1><span class="k-medallion" aria-hidden="true"></span>ArchClaude</h1>

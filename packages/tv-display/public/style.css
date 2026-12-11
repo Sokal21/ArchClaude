@@ -157,3 +157,8 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
 .companion .conditions { font-size: .7rem; color: var(--rubric); font-style: italic; margin-top: .15rem; }
 .companion.fallen { filter: grayscale(.6); opacity: .75; }
 .companion.fallen .name { text-decoration: line-through; text-decoration-color: var(--rubric); }
+
+/* The campaign and the company at the head of the chronicle */
+#table-card { text-align: center; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid rgba(120, 90, 50, .35); }
+#table-card h2 { font-weight: 600; font-size: 1.6rem; color: var(--ink); }
+#table-card p { font-style: italic; color: var(--ink-soft); margin-top: 2px; }

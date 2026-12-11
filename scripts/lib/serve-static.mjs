@@ -48,7 +48,7 @@ export function resolveRequestPath(root, url) {
   return full;
 }
 
-function proxyHttp(req, res, port) {
+function proxyHttp(req, res, port, downMessage = "Combat resolver is not running (start it with pnpm play)") {
   const upstream = httpRequest(
     { host: "127.0.0.1", port, method: req.method, path: req.url, headers: { ...req.headers, host: `127.0.0.1:${port}` } },
     (up) => {
@@ -58,7 +58,7 @@ function proxyHttp(req, res, port) {
   );
   upstream.on("error", () => {
     if (!res.headersSent) res.writeHead(502, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Combat resolver is not running (start it with pnpm play)" }));
+    res.end(JSON.stringify({ error: downMessage }));
   });
   req.pipe(upstream);
 }
@@ -79,11 +79,15 @@ function proxyUpgrade(req, socket, head, port) {
   socket.on("error", () => upstream.destroy());
 }
 
-export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3100, https }) {
+export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3100, tablePort, https }) {
   const root = resolve(publicDir);
 
   const handler = async (req, res) => {
     const pathname = (req.url ?? "/").split("?")[0];
+    // The table (seats) lives in the DM console; only these routes are exposed from it.
+    if (tablePort && ["/api/table", "/api/table/claim", "/api/table/release"].includes(pathname)) {
+      return proxyHttp(req, res, tablePort, "The DM console is not running");
+    }
     if (pathname.startsWith("/api/")) return proxyHttp(req, res, apiPort);
 
     if (req.method !== "GET" && req.method !== "HEAD") {

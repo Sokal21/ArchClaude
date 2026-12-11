@@ -27,7 +27,7 @@ pnpm play                      # or: pnpm play ./path/to/your-campaign
 
 `pnpm play` starts the event hub, the combat resolver, the Player UI, the TV display and the **DM console**, and prints the phone URL and the **table PIN**.
 
-- **DM console** (this computer only): `http://localhost:3300`. Press *Empezar sesión*. Claude runs there as the DM, using your Claude Code login (`claude` must be installed and logged in); it counts against your plan like the terminal does.
+- **DM console** (this computer only): `http://localhost:3300`. Pick or create the campaign, press *Abrir la mesa*, let each player take a character from their phone (until then phones show *Esperando al DM* and rolls are refused), then press *Empezar sesión*. Claude runs there as the DM, using your Claude Code login (`claude` must be installed and logged in); it counts against your plan like the terminal does.
 - **TV**: `http://localhost:3200`.
 - **Phones**: the printed LAN URL, `http://<your-ip>:3400`, or `https://<your-ip>:3443` for voice input (accept the self-signed certificate once). Players enter the PIN once.
 
@@ -58,7 +58,7 @@ node packages/cli/dist/index.js check ./my-campaign    # session readiness check
 
 See `examples/starter-campaign/` for a complete example, and `docs/campaign-state-schema.md` for the formats. The `campaign-import` skill can turn free-form notes into these files.
 
-Every service picks the campaign the same way: `--campaign` flag → `CAMPAIGN_DIR` env → the last `pnpm play <dir>` → the starter campaign. If you switch campaigns while Claude Code is open, run `/mcp` and reconnect the archclaude servers.
+Every service picks the campaign the same way: `--campaign` flag → `CAMPAIGN_DIR` env → the last campaign chosen in the DM console or with `pnpm play <dir>` → the starter campaign. Switching campaigns in the console moves everything (Claude's MCP servers, the combat resolver, phones, TV) and frees every seat. If you switch campaigns while Claude Code is open, run `/mcp` and reconnect the archclaude servers.
 
 ## Packages
 

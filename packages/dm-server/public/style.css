@@ -135,6 +135,29 @@ aside h2 + .k-divider { margin: 4px 0 16px; }
 .foot .k-btn { text-decoration: none; font-size: var(--t-sm); }
 #session-info { margin: 10px 0 0; }
 
+/* ── Mesa: campaign, open/closed, seats ── */
+.small-pill { font-size: var(--t-xs); font-weight: 400; color: var(--candle-dim); padding: 0 10px; min-height: 0; }
+.small-pill.open { color: #bfe3c5; }
+.field-label { display: block; font-size: var(--t-sm); color: var(--candle-dim); margin-bottom: 4px; }
+.campaign-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.campaign-row .k-input { flex: 1; min-width: 0; font: inherit; font-size: var(--t-md); color: var(--ink); }
+.campaign-row select.k-input { appearance: none; cursor: pointer; }
+.campaign-row .k-btn { font-size: var(--t-sm); min-height: 44px; }
+.wide-btn { width: 100%; margin-top: 4px; }
+#table-hint { margin: 8px 0 10px; }
+#seats { list-style: none; padding: 0; margin: 0 0 22px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(184, 145, 58, .3); }
+#seats li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: var(--t-sm); color: var(--candle); border-bottom: 1px solid rgba(184, 145, 58, .15); }
+#seats li:last-child { border-bottom: 0; }
+#seats li .pc { flex: 1; min-width: 0; }
+#seats li .pc b { color: #f1e3c4; font-weight: 600; }
+#seats li .pc small { color: var(--candle-dim); margin-left: 6px; }
+#seats li .player { color: var(--gold-bright); font-style: italic; }
+#seats li .free { color: var(--candle-dim); font-style: italic; }
+#seats li button { background: none; border: 0; color: var(--candle-dim); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 2px 4px; }
+#seats li button:hover { color: #f0a089; }
+#seats li.none { color: var(--candle-dim); font-style: italic; }
+.k-btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
+
 @media (max-width: 980px) {
   main { grid-template-columns: 1fr; }
   #topbar { flex-wrap: wrap; }

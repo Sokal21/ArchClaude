@@ -138,7 +138,117 @@ function onEvent(e) {
   }
 }
 
+// ── Mesa: campaign, open/closed, who plays whom ──
+let lastState = null;
+let campaignsLoaded = null; // the campaign the <select> was filled for
+
+async function loadCampaigns() {
+  const { active, campaigns } = await (await fetch("/api/console/campaigns")).json();
+  const sel = document.getElementById("campaign");
+  sel.innerHTML = "";
+  for (const c of campaigns) {
+    const o = document.createElement("option");
+    o.value = c.dir;
+    o.textContent = c.name;
+    o.title = c.rel;
+    sel.appendChild(o);
+  }
+  sel.value = active;
+  campaignsLoaded = active;
+}
+
+function campaignMsg(text) {
+  const el = document.getElementById("campaign-msg");
+  el.textContent = text || "";
+  el.classList.toggle("hidden", !text);
+}
+
+function renderTable(s) {
+  const t = s.table;
+  const open = t.status === "open";
+  const pill = document.getElementById("table-status");
+  pill.textContent = open ? "Abierta" : "Cerrada";
+  pill.classList.toggle("open", open);
+  const toggle = document.getElementById("table-toggle");
+  toggle.textContent = open ? "Cerrar la mesa" : "Abrir la mesa";
+  toggle.className = `k-btn wide-btn ${open ? "" : "primary"}`;
+  document.getElementById("table-hint").textContent = open
+    ? "Los jugadores ya pueden elegir personaje desde el celular."
+    : "Con la mesa abierta, cada jugador elige su personaje desde el celular.";
+  const start = document.getElementById("start-session");
+  start.disabled = !open;
+  start.title = open ? "" : "Primero abrí la mesa";
+  if (campaignsLoaded !== s.campaign_dir) void loadCampaigns();
+
+  const list = document.getElementById("seats");
+  list.innerHTML = "";
+  if (!s.characters.length) {
+    list.innerHTML = '<li class="none">Esta campaña todavía no tiene personajes. Pedile a Claude que los cree, o agregá fichas en characters/.</li>';
+    return;
+  }
+  for (const pc of s.characters) {
+    const seat = t.seats.find((x) => x.pc_id === pc.id);
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="pc"><b></b><small></small></span><span></span>';
+    li.querySelector("b").textContent = pc.name;
+    li.querySelector("small").textContent = `${pc.class} ${pc.level}`;
+    const who = li.lastElementChild;
+    who.className = seat ? "player" : "free";
+    who.textContent = seat ? seat.player : "libre";
+    if (seat) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.title = `Liberar a ${pc.name}`;
+      x.setAttribute("aria-label", `Liberar a ${pc.name}`);
+      x.textContent = "×";
+      x.addEventListener("click", () => post("/api/console/kick", { pc_id: pc.id }));
+      li.appendChild(x);
+    }
+    list.appendChild(li);
+  }
+}
+
+document.getElementById("campaign").addEventListener("change", async (ev) => {
+  const dir = ev.target.value;
+  const seated = lastState?.table.seats.length ?? 0;
+  if (seated && !confirm(`Cambiar de campaña libera a los ${seated} jugadores sentados. ¿Seguro?`)) {
+    ev.target.value = lastState.campaign_dir;
+    return;
+  }
+  campaignMsg("Cargando la campaña…");
+  const r = await post("/api/console/campaign", { dir });
+  campaignMsg(r.error || "");
+  feed.innerHTML = "";
+});
+document.getElementById("new-campaign").addEventListener("click", () => {
+  const form = document.getElementById("new-campaign-form");
+  form.classList.toggle("hidden");
+  if (!form.classList.contains("hidden")) document.getElementById("new-campaign-name").focus();
+});
+document.getElementById("new-campaign-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = document.getElementById("new-campaign-name").value;
+  campaignMsg("Creando la campaña…");
+  const r = await post("/api/console/campaign/new", { name });
+  if (r.error) return campaignMsg(r.error);
+  campaignMsg("Campaña creada. Pedile a Claude que te ayude a armar los personajes y el mundo.");
+  ev.target.classList.add("hidden");
+  ev.target.reset();
+  feed.innerHTML = "";
+});
+document.getElementById("table-toggle").addEventListener("click", () =>
+  post("/api/console/table", { open: lastState?.table.status !== "open" }));
+
+/** "Empezar sesión" tells Claude who is at the table. */
+function withSeats(prompt) {
+  const seats = lastState?.table.seats ?? [];
+  if (!seats.length) return prompt;
+  return `${prompt}\nEn la mesa: ${seats.map((x) => `${x.player} juega a ${x.pc_name}`).join("; ")}.`;
+}
+
 function renderState(s) {
+  lastState = s;
+  renderTable(s);
   const status = document.getElementById("status");
   document.getElementById("status-text").textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
   status.className = `k-pill status ${s.busy ? "busy" : "idle"}`;
@@ -146,7 +256,7 @@ function renderState(s) {
   document.getElementById("stop").disabled = !s.busy;
   document.getElementById("cost").textContent = s.cost_usd ? `uso ≈ US$ ${s.cost_usd.toFixed(2)}` : "";
   document.getElementById("session-info").textContent =
-    `Campaña: ${s.campaign_dir.split("/").slice(-2).join("/")} · modelo: ${s.model}`;
+    `${s.campaign_dir.split("/").slice(-2).join("/")} · modelo: ${s.model}`;
   const list = document.getElementById("pending");
   document.getElementById("pending-count").textContent = s.pending.length;
   list.innerHTML = "";
@@ -191,7 +301,7 @@ input.addEventListener("keydown", (ev) => {
   }
 });
 for (const b of document.querySelectorAll(".quick button")) {
-  b.addEventListener("click", () => send(b.dataset.prompt));
+  b.addEventListener("click", () => send(b.id === "start-session" ? withSeats(b.dataset.prompt) : b.dataset.prompt));
 }
 document.getElementById("auto").addEventListener("change", (ev) => post("/api/auto", { enabled: ev.target.checked }));
 document.getElementById("stop").addEventListener("click", () => post("/api/stop"));

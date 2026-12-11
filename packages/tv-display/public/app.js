@@ -59,8 +59,22 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 
+/** The campaign on the table and who plays whom, at the head of the chronicle. */
+function renderTable(t) {
+  const card = document.getElementById("table-card");
+  card.classList.remove("hidden");
+  document.getElementById("table-campaign").textContent = t.campaign_name ?? "";
+  const seats = document.getElementById("table-seats");
+  if (t.status !== "open") seats.textContent = "Esperando que el DM abra la mesa…";
+  else if (!t.seats?.length) seats.textContent = "La mesa está abierta: elegí tu personaje desde el celular.";
+  else seats.textContent = t.seats.map((s) => `${s.player} — ${s.pc_name}`).join("  ·  ");
+}
+
 function handleEvent(event) {
   switch (event.type) {
+    case "table_state":
+      renderTable(event.payload);
+      break;
     case "dm_status":
       document.getElementById("dm-thinking").classList.toggle("hidden", event.payload?.state !== "thinking");
       break;

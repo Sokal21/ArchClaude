@@ -1,9 +1,9 @@
 /**
  * Serves the Player UI on port 3400 (and HTTPS on 3443 when a certificate
  * exists in .archclaude/tls/, which `pnpm play` creates). Proxies /api to the
- * combat resolver and /ws to the event hub so phones use a single origin.
+ * combat resolver (/api/table to the DM console) and /ws to the event hub so phones use a single origin.
  *
- * Usage: node server.js [--port 3400] [--https-port 3443] [--api-port 3500] [--hub-port 3100]
+ * Usage: node server.js [--port 3400] [--https-port 3443] [--api-port 3500] [--hub-port 3100] [--table-port 3300]
  */
 
 import { join, dirname } from "node:path";
@@ -29,6 +29,7 @@ serveStatic({
   port: arg("--port", 3400),
   apiPort: arg("--api-port", 3500),
   hubPort: arg("--hub-port", 3100),
+  tablePort: arg("--table-port", 3300),
   name: "Player UI",
   https,
 });

@@ -32,6 +32,14 @@ function setPin(pin) {
 
 let sessionPin = getPin();
 
+// The seat this phone holds at the table (a secret the DM console issued).
+function getSeatToken() {
+  try { return localStorage.getItem("archclaude-seat") ?? ""; } catch { return ""; }
+}
+function setSeatToken(t) {
+  try { t ? localStorage.setItem("archclaude-seat", t) : localStorage.removeItem("archclaude-seat"); } catch { /* private mode */ }
+}
+
 /** Asks for the table PIN (shown in the terminal running `pnpm play`) until it works. */
 async function ensurePin() {
   for (;;) {
@@ -45,9 +53,10 @@ async function ensurePin() {
 }
 
 async function api(path, body) {
+  const seat = getSeatToken();
   const opts = body
-    ? { method: "POST", headers: { "Content-Type": "application/json", "X-Table-Pin": sessionPin }, body: JSON.stringify(body) }
-    : { method: "GET" };
+    ? { method: "POST", headers: { "Content-Type": "application/json", "X-Table-Pin": sessionPin, "X-Seat-Token": seat }, body: JSON.stringify(body) }
+    : { method: "GET", headers: { "X-Seat-Token": seat } };
   let res = await fetch(`${API_URL}${path}`, opts);
   if (res.status === 401 && body && (await ensurePin())) {
     opts.headers["X-Table-Pin"] = sessionPin;
@@ -66,12 +75,103 @@ async function refreshCombatState() {
   renderCombatState();
 }
 
+// ── The table: wait for the DM, then take a character ──
+
+/** null until known; { managed: false } when no DM console runs (phones choose freely). */
+let table = null;
+
+async function refreshTable() {
+  const asked = getSeatToken();
+  let res;
+  try {
+    res = await fetch(`${API_URL}/api/table`, { headers: { "X-Seat-Token": asked } });
+  } catch {
+    res = null;
+  }
+  if (!res || res.status === 502 || res.status === 404) {
+    table = { managed: false };
+  } else {
+    table = { managed: true, ...(await res.json()) };
+    if (asked !== getSeatToken()) return refreshTable(); // the seat changed while asking
+    if (!table.you && asked) setSeatToken(""); // freed by the DM, or another campaign
+  }
+  renderLobby();
+  renderCombatState();
+}
+
+function renderLobby() {
+  const lobby = document.getElementById("lobby");
+  if (!table || !table.managed) return lobby.classList.add("hidden");
+  const open = table.status === "open";
+  const seated = open && table.you;
+  lobby.classList.toggle("hidden", Boolean(seated));
+  document.getElementById("lobby-campaign").textContent = table.campaign_name ?? "";
+  document.getElementById("lobby-title").textContent = open ? "La mesa está abierta" : "Esperando al DM";
+  document.getElementById("lobby-waiting").classList.toggle("hidden", open);
+  document.getElementById("lobby-join").classList.toggle("hidden", !open);
+  if (seated) {
+    if (selectedPc?.name !== table.you.pc_name) selectPc(table.you.pc_name);
+    return;
+  }
+  if (!open) return;
+
+  const nameInput = document.getElementById("lobby-player");
+  if (!nameInput.value) {
+    try { nameInput.value = localStorage.getItem("archclaude-player") ?? ""; } catch { /* private mode */ }
+  }
+  const list = document.getElementById("lobby-characters");
+  list.innerHTML = "";
+  if (!table.characters?.length) {
+    list.innerHTML = '<p class="lobby-empty">Esta campaña todavía no tiene personajes. Avisale al DM.</p>';
+    return;
+  }
+  for (const pc of table.characters) {
+    const seat = table.seats.find((x) => x.pc_id === pc.id);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lobby-pc k-btn";
+    btn.disabled = Boolean(seat);
+    btn.innerHTML = `<strong>${esc(pc.name)}</strong><span>${seat ? `Lo juega ${esc(seat.player)}` : `${esc(pc.class)} ${esc(pc.level)}`}</span>`;
+    btn.onclick = () => claimSeat(pc);
+    list.appendChild(btn);
+  }
+}
+
+async function claimSeat(pc) {
+  const err = document.getElementById("lobby-error");
+  const player = document.getElementById("lobby-player").value.trim();
+  if (!player) {
+    err.textContent = "Escribí tu nombre primero.";
+    err.classList.remove("hidden");
+    document.getElementById("lobby-player").focus();
+    return;
+  }
+  err.classList.add("hidden");
+  try { localStorage.setItem("archclaude-player", player); } catch { /* private mode */ }
+  const r = await api("/api/table/claim", { pc_id: pc.id, player });
+  if (r.error) {
+    err.textContent = r.error;
+    err.classList.remove("hidden");
+  } else {
+    setSeatToken(r.token);
+  }
+  await refreshTable();
+}
+
+async function leaveSeat() {
+  await api("/api/table/release", {});
+  setSeatToken("");
+  selectedPc = null;
+  await refreshTable();
+}
+
 // ── WebSocket (for real-time updates from map/AI) ──
 
 function connectWs() {
   ws = new WebSocket(WS_URL);
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
+    if (msg.type === "table_state") refreshTable();
     if (msg.type === "initiative_update") renderInitiative(msg.payload.order, msg.payload.current_index);
     if (msg.type === "party_status_update") renderPartyStatus(msg.payload.pcs);
     if (msg.type === "narration_text") renderNarration(msg.payload.text, msg.payload.intensity);
@@ -361,7 +461,12 @@ function renderCombatState() {
   // PC selector buttons
   const pcSelector = document.getElementById("pc-selector");
   pcSelector.innerHTML = "";
-  for (const pc of combatState.pcs ?? []) {
+  // At a managed table you play the character you took; elsewhere, pick any.
+  const mine = table?.managed && table.you ? table.you.pc_name : null;
+  if (mine && selectedPc?.name !== mine) {
+    selectedPc = combatState.pcs?.find((p) => p.name === mine) ?? null;
+  }
+  for (const pc of (combatState.pcs ?? []).filter((p) => !mine || p.name === mine)) {
     const btn = document.createElement("button");
     btn.className = "pc-select-btn k-btn" + (selectedPc?.name === pc.name ? " active" : "");
     btn.dataset.name = pc.name;
@@ -369,6 +474,14 @@ function renderCombatState() {
     btn.innerHTML = `<strong>${esc(pc.name)}</strong><span>${esc(pc.class)} ${esc(pc.level)} · ${esc(pc.hp)}/${esc(pc.max_hp)} hp</span>`;
     btn.onclick = () => selectPc(pc.name);
     pcSelector.appendChild(btn);
+  }
+  if (mine) {
+    const leave = document.createElement("button");
+    leave.type = "button";
+    leave.className = "leave-seat";
+    leave.textContent = `Dejar a ${mine} (${table.you.player})`;
+    leave.onclick = leaveSeat;
+    pcSelector.appendChild(leave);
   }
 
   // Party status
@@ -603,5 +716,7 @@ async function processVoiceCommand(text) {
 // ── Start ──
 
 connectWs();
+refreshTable();
 refreshCombatState();
 setInterval(refreshCombatState, 5000); // poll for combat state changes
+setInterval(refreshTable, 10000); // the hub pushes table changes; this is the fallback

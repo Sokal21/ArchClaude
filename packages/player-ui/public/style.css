@@ -195,3 +195,31 @@ label.stack { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12
   #center-panel { order: 0; }
   #pc-selector { flex-direction: column; }
 }
+
+/* ── Lobby: a parchment card over the leather until you hold a character ── */
+#lobby { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 20px 14px; overflow-y: auto; background: radial-gradient(ellipse at center, rgba(20, 14, 9, .9), rgba(8, 5, 3, .97)); }
+#lobby.hidden { display: none; }
+.lobby-card { width: min(460px, 100%); text-align: center; color: var(--ink); margin: auto; }
+.lobby-medal { display: block; width: 72px; height: 72px; margin: 0 auto 8px; }
+#lobby h1 { font-weight: 600; font-size: 1.7rem; line-height: 1.15; color: var(--ink); }
+.lobby-campaign { font-style: italic; color: var(--ink-soft); margin: 2px 0 12px; min-height: 1.2em; }
+.lobby-text { font-size: var(--t-md); line-height: 1.45; color: var(--ink-soft); margin: 10px 0; }
+#lobby-waiting .lobby-text::after { content: ""; display: block; width: 40px; height: 2px; margin: 14px auto 0; background: var(--gold); animation: breathe 1.6s infinite; }
+#lobby-join { text-align: left; }
+#lobby-join label { font-size: var(--t-sm); color: var(--ink-soft); }
+#lobby-join input {
+  width: 100%; font-family: var(--font-text); font-size: var(--t-md); color: var(--ink);
+  background: rgba(255, 248, 228, .55); border: 1px solid rgba(120, 90, 50, .45); border-radius: 3px;
+  box-shadow: inset 0 1px 3px rgba(80, 55, 25, .25); padding: 9px 10px; min-height: 44px;
+}
+#lobby-join input:focus { outline: none; border-color: var(--gold); box-shadow: inset 0 1px 3px rgba(80, 55, 25, .25), 0 0 0 2px rgba(184, 145, 58, .45); }
+#lobby-characters { display: flex; flex-direction: column; gap: 8px; }
+.lobby-pc.k-btn { width: 100%; justify-content: space-between; min-height: 58px; text-align: left; }
+.lobby-pc strong { font-size: var(--t-lg); font-weight: 600; color: #f1e3c4; }
+.lobby-pc span { font-size: var(--t-xs); color: var(--candle-dim); font-weight: 400; }
+.lobby-pc:disabled { opacity: .55; cursor: not-allowed; filter: grayscale(.5); }
+.lobby-error { color: var(--rubric-dark); font-weight: 600; margin-top: 10px; }
+.lobby-empty { font-style: italic; color: var(--ink-soft); }
+
+/* Seated: your character only, with a way to stand up */
+.leave-seat { background: none; border: 0; color: var(--candle-dim); text-decoration: underline; cursor: pointer; font-size: var(--t-xs); padding: 6px 2px; align-self: flex-start; }
