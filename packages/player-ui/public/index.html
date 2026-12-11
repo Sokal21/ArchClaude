@@ -1,246 +1,250 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ArchClaude — Combat</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#17120d">
+  <title>ArchClaude — Your Sheet</title>
+  <link rel="stylesheet" href="/theme/theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="oak">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/></symbol>
+  </svg>
+
   <div id="app">
-    <header>
-      <h1>ArchClaude Combat</h1>
-      <div id="turn-indicator" class="hidden">Your Turn!</div>
+    <header id="masthead">
+      <h1 class="blackletter">ArchClaude</h1>
+      <div id="turn-indicator" class="hidden">Your turn</div>
     </header>
 
     <div id="main-layout">
-      <!-- Left: combat info -->
       <div id="left-panel">
-        <!-- PC selector -->
-        <section>
-          <h2>Select Character</h2>
+        <section id="sec-character">
+          <h2>Your character</h2>
           <div id="pc-selector"></div>
         </section>
 
-        <!-- Initiative -->
-        <section>
+        <section id="sec-initiative">
           <h2>Initiative</h2>
-          <div id="initiative-order"></div>
+          <div id="initiative-order"><p class="empty">No fight yet.</p></div>
         </section>
 
-        <!-- Enemies -->
-        <section>
-          <h2>Enemies</h2>
-          <div id="enemy-list"></div>
+        <section id="sec-foes">
+          <h2>Foes</h2>
+          <div id="enemy-list"><p class="empty">No foes in sight.</p></div>
         </section>
       </div>
 
-      <!-- Center: actions -->
       <div id="center-panel">
-        <!-- Result display -->
-        <div id="action-result" class="hidden"></div>
+        <div id="action-result" class="slip vellum hidden" role="status"></div>
 
-        <!-- Action tabs -->
-        <div id="action-tabs">
+        <nav id="action-tabs" aria-label="Actions">
           <button class="tab active" data-tab="attack">Attack</button>
           <button class="tab" data-tab="spell">Spell</button>
           <button class="tab" data-tab="save">Save</button>
           <button class="tab" data-tab="check">Check</button>
-          <button class="tab" data-tab="creative">Creative</button>
+          <button class="tab" data-tab="creative">Free action</button>
           <button class="tab" data-tab="say">Say</button>
-        </div>
+        </nav>
 
-        <!-- Attack panel -->
-        <div id="panel-attack" class="action-panel active">
-          <select id="attack-weapon"><option value="">Select weapon...</option></select>
-          <select id="attack-target"><option value="">Select target...</option></select>
-          <div class="roll-group">
-            <label>d20 roll:</label>
-            <input type="number" id="attack-roll" min="1" max="20" placeholder="Your d20 result">
-          </div>
-          <div class="roll-group">
-            <label>Roll mode:</label>
-            <select id="attack-mode" onchange="toggleSecondDie('attack')">
-              <option value="">Normal</option>
-              <option value="adv">Advantage</option>
-              <option value="dis">Disadvantage</option>
-            </select>
-          </div>
-          <div class="roll-group hidden" id="attack-roll2-group">
-            <label>Second d20:</label>
-            <input type="number" id="attack-roll2" min="1" max="20" placeholder="Your other d20">
-          </div>
-          <div class="roll-group">
-            <label>Bonus:</label>
-            <input type="number" id="attack-bonus" placeholder="Bless d4, etc. (optional)">
-          </div>
-          <div class="roll-group">
-            <label>Target cover:</label>
-            <select id="attack-cover">
-              <option value="none">None</option>
-              <option value="half">Half (+2 AC)</option>
-              <option value="three_quarters">Three-quarters (+5 AC)</option>
-            </select>
-          </div>
-          <button class="submit-btn" onclick="submitAttack()">Resolve Attack</button>
-
-          <!-- Damage phase (shown after a hit) -->
-          <div id="damage-phase" class="hidden">
-            <div id="damage-info" class="damage-prompt"></div>
-            <div class="roll-group">
-              <label>Damage roll:</label>
-              <input type="number" id="damage-roll-input" placeholder="Your damage dice total">
+        <div id="page" class="vellum">
+          <!-- Attack -->
+          <div id="panel-attack" class="action-panel active">
+            <label class="stack">Weapon<select id="attack-weapon"><option value="">Choose a weapon</option></select></label>
+            <label class="stack">Target<select id="attack-target"><option value="">Choose a target</option></select></label>
+            <div class="roll-group die">
+              <label for="attack-roll">Your d20</label>
+              <input type="number" id="attack-roll" min="1" max="20" inputmode="numeric" placeholder="1–20">
             </div>
-            <button class="submit-btn" onclick="submitDamage()">Apply Damage</button>
+            <div class="roll-group">
+              <label for="attack-mode">Roll</label>
+              <select id="attack-mode" onchange="toggleSecondDie('attack')">
+                <option value="">Normal</option>
+                <option value="adv">Advantage</option>
+                <option value="dis">Disadvantage</option>
+              </select>
+            </div>
+            <div class="roll-group hidden" id="attack-roll2-group">
+              <label for="attack-roll2">Other d20</label>
+              <input type="number" id="attack-roll2" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="attack-bonus">Bonus</label>
+              <input type="number" id="attack-bonus" inputmode="numeric" placeholder="Bless d4… (optional)">
+            </div>
+            <div class="roll-group">
+              <label for="attack-cover">Cover</label>
+              <select id="attack-cover">
+                <option value="none">None</option>
+                <option value="half">Half (+2 AC)</option>
+                <option value="three_quarters">Three-quarters (+5 AC)</option>
+              </select>
+            </div>
+            <button class="submit-btn" onclick="submitAttack()">Attack</button>
+
+            <!-- Damage (after a hit) -->
+            <div id="damage-phase" class="hidden">
+              <div id="damage-info" class="damage-prompt"></div>
+              <div class="roll-group die">
+                <label for="damage-roll-input">Damage dice</label>
+                <input type="number" id="damage-roll-input" inputmode="numeric" placeholder="Total of the dice">
+              </div>
+              <button class="submit-btn" onclick="submitDamage()">Deal damage</button>
+            </div>
+          </div>
+
+          <!-- Spell -->
+          <div id="panel-spell" class="action-panel">
+            <label class="stack">Spell<input type="text" id="spell-name" placeholder="Fire Bolt, Cure Wounds…"></label>
+            <label class="stack">Slot
+              <select id="spell-level">
+                <option value="0">Cantrip</option>
+                <option value="1">1st level</option>
+                <option value="2">2nd level</option>
+                <option value="3">3rd level</option>
+                <option value="4">4th level</option>
+                <option value="5">5th level</option>
+                <option value="6">6th level</option>
+                <option value="7">7th level</option>
+                <option value="8">8th level</option>
+                <option value="9">9th level</option>
+              </select>
+            </label>
+            <label class="stack">Target<select id="spell-target"><option value="">Choose a target</option></select></label>
+            <div class="roll-group die">
+              <label for="spell-roll">Attack d20</label>
+              <input type="number" id="spell-roll" min="1" max="20" inputmode="numeric" placeholder="Only for spell attacks">
+            </div>
+            <div class="roll-group">
+              <label for="spell-mode">Roll</label>
+              <select id="spell-mode" onchange="toggleSecondDie('spell')">
+                <option value="">Normal</option>
+                <option value="adv">Advantage</option>
+                <option value="dis">Disadvantage</option>
+              </select>
+            </div>
+            <div class="roll-group hidden" id="spell-roll2-group">
+              <label for="spell-roll2">Other d20</label>
+              <input type="number" id="spell-roll2" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="spell-effect">Effect dice</label>
+              <input type="number" id="spell-effect" inputmode="numeric" placeholder="Damage or healing total">
+            </div>
+            <button class="submit-btn" onclick="submitSpell()">Cast</button>
+          </div>
+
+          <!-- Save -->
+          <div id="panel-save" class="action-panel">
+            <label class="stack">Ability
+              <select id="save-ability">
+                <option value="str">Strength</option>
+                <option value="dex">Dexterity</option>
+                <option value="con">Constitution</option>
+                <option value="int">Intelligence</option>
+                <option value="wis">Wisdom</option>
+                <option value="cha">Charisma</option>
+              </select>
+            </label>
+            <div class="roll-group die">
+              <label for="save-roll">Your d20</label>
+              <input type="number" id="save-roll" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="save-dc">DC</label>
+              <input type="number" id="save-dc" inputmode="numeric" placeholder="The DM tells you">
+            </div>
+            <div class="roll-group">
+              <label for="save-mode">Roll</label>
+              <select id="save-mode" onchange="toggleSecondDie('save')">
+                <option value="">Normal</option>
+                <option value="adv">Advantage</option>
+                <option value="dis">Disadvantage</option>
+              </select>
+            </div>
+            <div class="roll-group hidden" id="save-roll2-group">
+              <label for="save-roll2">Other d20</label>
+              <input type="number" id="save-roll2" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="save-bonus">Bonus</label>
+              <input type="number" id="save-bonus" inputmode="numeric" placeholder="Bless d4, aura… (optional)">
+            </div>
+            <button class="submit-btn" onclick="submitSave()">Roll the save</button>
+          </div>
+
+          <!-- Check -->
+          <div id="panel-check" class="action-panel">
+            <label class="stack">Skill or ability<select id="check-skill"></select></label>
+            <div class="roll-group die">
+              <label for="check-roll">Your d20</label>
+              <input type="number" id="check-roll" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="check-mode">Roll</label>
+              <select id="check-mode" onchange="toggleSecondDie('check')">
+                <option value="">Normal</option>
+                <option value="adv">Advantage</option>
+                <option value="dis">Disadvantage</option>
+              </select>
+            </div>
+            <div class="roll-group hidden" id="check-roll2-group">
+              <label for="check-roll2">Other d20</label>
+              <input type="number" id="check-roll2" min="1" max="20" inputmode="numeric" placeholder="1–20">
+            </div>
+            <div class="roll-group">
+              <label for="check-bonus">Bonus</label>
+              <input type="number" id="check-bonus" inputmode="numeric" placeholder="Guidance d4… (optional)">
+            </div>
+            <button class="submit-btn" onclick="submitCheck()">Roll the check</button>
+          </div>
+
+          <!-- Free action -->
+          <div id="panel-creative" class="action-panel">
+            <div class="voice-input-group">
+              <textarea id="free-action-text" placeholder="What do you do? “I grab the chandelier and swing across the hall.”"></textarea>
+              <button class="mic-btn" onclick="voiceInput('free-action-text')" title="Dictate" aria-label="Dictate"><svg width="22" height="22"><use href="#i-mic"/></svg></button>
+            </div>
+            <button class="submit-btn" onclick="submitFreeAction()">Tell the DM</button>
+          </div>
+
+          <!-- Say -->
+          <div id="panel-say" class="action-panel">
+            <div class="voice-input-group">
+              <textarea id="say-text" placeholder="Speak in character…"></textarea>
+              <button class="mic-btn" onclick="voiceInput('say-text')" title="Dictate" aria-label="Dictate"><svg width="22" height="22"><use href="#i-mic"/></svg></button>
+            </div>
+            <button class="submit-btn" onclick="submitSay()">Say it</button>
           </div>
         </div>
 
-        <!-- Spell panel -->
-        <div id="panel-spell" class="action-panel">
-          <input type="text" id="spell-name" placeholder="Spell name...">
-          <select id="spell-level">
-            <option value="0">Cantrip</option>
-            <option value="1">1st Level</option>
-            <option value="2">2nd Level</option>
-            <option value="3">3rd Level</option>
-            <option value="4">4th Level</option>
-            <option value="5">5th Level</option>
-            <option value="6">6th Level</option>
-            <option value="7">7th Level</option>
-            <option value="8">8th Level</option>
-            <option value="9">9th Level</option>
-          </select>
-          <select id="spell-target"><option value="">Select target...</option></select>
-          <div class="roll-group">
-            <label>Spell attack d20 (if it's an attack):</label>
-            <input type="number" id="spell-roll" min="1" max="20" placeholder="Raw d20">
-          </div>
-          <div class="roll-group">
-            <label>Roll mode:</label>
-            <select id="spell-mode" onchange="toggleSecondDie('spell')">
-              <option value="">Normal</option>
-              <option value="adv">Advantage</option>
-              <option value="dis">Disadvantage</option>
-            </select>
-          </div>
-          <div class="roll-group hidden" id="spell-roll2-group">
-            <label>Second d20:</label>
-            <input type="number" id="spell-roll2" min="1" max="20" placeholder="Your other d20">
-          </div>
-          <div class="roll-group">
-            <label>Effect (dmg/heal):</label>
-            <input type="number" id="spell-effect" placeholder="Dice total">
-          </div>
-          <button class="submit-btn" onclick="submitSpell()">Cast Spell</button>
-        </div>
-
-        <!-- Save panel -->
-        <div id="panel-save" class="action-panel">
-          <select id="save-ability">
-            <option value="str">Strength</option>
-            <option value="dex">Dexterity</option>
-            <option value="con">Constitution</option>
-            <option value="int">Intelligence</option>
-            <option value="wis">Wisdom</option>
-            <option value="cha">Charisma</option>
-          </select>
-          <div class="roll-group">
-            <label>d20 roll:</label>
-            <input type="number" id="save-roll" min="1" max="20" placeholder="Your d20 result">
-          </div>
-          <div class="roll-group">
-            <label>Roll mode:</label>
-            <select id="save-mode" onchange="toggleSecondDie('save')">
-              <option value="">Normal</option>
-              <option value="adv">Advantage</option>
-              <option value="dis">Disadvantage</option>
-            </select>
-          </div>
-          <div class="roll-group hidden" id="save-roll2-group">
-            <label>Second d20:</label>
-            <input type="number" id="save-roll2" min="1" max="20" placeholder="Your other d20">
-          </div>
-          <div class="roll-group">
-            <label>Bonus:</label>
-            <input type="number" id="save-bonus" placeholder="Bless d4, aura... (optional)">
-          </div>
-          <div class="roll-group">
-            <label>DC:</label>
-            <input type="number" id="save-dc" placeholder="Difficulty class">
-          </div>
-          <button class="submit-btn" onclick="submitSave()">Resolve Save</button>
-        </div>
-
-        <!-- Check panel -->
-        <div id="panel-check" class="action-panel">
-          <select id="check-skill"></select>
-          <div class="roll-group">
-            <label>d20 roll:</label>
-            <input type="number" id="check-roll" min="1" max="20" placeholder="Your d20 result">
-          </div>
-          <div class="roll-group">
-            <label>Roll mode:</label>
-            <select id="check-mode" onchange="toggleSecondDie('check')">
-              <option value="">Normal</option>
-              <option value="adv">Advantage</option>
-              <option value="dis">Disadvantage</option>
-            </select>
-          </div>
-          <div class="roll-group hidden" id="check-roll2-group">
-            <label>Second d20:</label>
-            <input type="number" id="check-roll2" min="1" max="20" placeholder="Your other d20">
-          </div>
-          <div class="roll-group">
-            <label>Bonus:</label>
-            <input type="number" id="check-bonus" placeholder="Guidance d4, etc. (optional)">
-          </div>
-          <button class="submit-btn" onclick="submitCheck()">Resolve Check</button>
-        </div>
-
-        <!-- Creative action panel -->
-        <div id="panel-creative" class="action-panel">
-          <div class="voice-input-group">
-            <textarea id="free-action-text" placeholder="Describe what you want to do... (e.g. 'I grab the chandelier and swing across the room')"></textarea>
-            <button class="mic-btn" onclick="voiceInput('free-action-text')" title="Speak">🎤</button>
-          </div>
-          <button class="submit-btn" onclick="submitFreeAction()">Send to DM</button>
-        </div>
-
-        <!-- Say panel -->
-        <div id="panel-say" class="action-panel">
-          <div class="voice-input-group">
-            <textarea id="say-text" placeholder='Speak in character...'></textarea>
-            <button class="mic-btn" onclick="voiceInput('say-text')" title="Speak">🎤</button>
-          </div>
-          <button class="submit-btn" onclick="submitSay()">Say It</button>
-        </div>
-
-        <!-- Voice command (speak a full action) -->
         <div id="voice-command-section">
           <button class="voice-cmd-btn" onclick="voiceCommand()" id="voice-cmd-btn">
-            🎤 Voice Command
+            <svg width="20" height="20" aria-hidden="true"><use href="#i-mic"/></svg> Speak your action
           </button>
           <div id="voice-transcript" class="hidden"></div>
         </div>
 
-        <!-- Action log -->
-        <div id="action-log-section">
-          <h3>Action Log</h3>
+        <details id="action-log-section">
+          <summary>Rolls at the table</summary>
           <div id="action-log"></div>
-        </div>
+        </details>
       </div>
 
-      <!-- Right: party status -->
       <div id="right-panel">
-        <section>
-          <h2>Party</h2>
-          <div id="party-list"></div>
+        <section id="sec-tale">
+          <h2>The tale</h2>
+          <div id="tale" class="slip vellum">
+            <div id="dm-thinking" class="candle hidden">The DM is weighing the next move…</div>
+            <p id="narration-text" class="empty">The story begins when the DM speaks.</p>
+          </div>
         </section>
 
-        <section>
-          <h2>Narration</h2>
-          <div id="dm-thinking" class="dm-thinking hidden">The DM is thinking…</div>
-          <div id="narration-text"></div>
+        <section id="sec-party">
+          <h2>The company</h2>
+          <div id="party-list"></div>
         </section>
       </div>
     </div>

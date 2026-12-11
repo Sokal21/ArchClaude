@@ -36,7 +36,13 @@ function toolSummary(name, input) {
 function onEvent(e) {
   switch (e.type) {
     case "turn_start":
-      bubble(e.source === "auto" ? "auto" : "dm", e.text);
+      if (e.source === "auto") {
+        // Show the players' actions, not the instructions sent to Claude
+        const lines = e.text.split("\n").filter((l) => l.startsWith("#")).map((l) => l.replace(/^#\d+\s+/, ""));
+        bubble("auto", lines.join("\n") || e.text);
+      } else {
+        bubble("dm", e.text);
+      }
       break;
     case "delta":
       if (!live) live = bubble("claude live", "");
@@ -98,7 +104,7 @@ function onEvent(e) {
 function renderState(s) {
   const status = document.getElementById("status");
   status.textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
-  status.className = `pill ${s.busy ? "busy" : "idle"}`;
+  status.className = `pill ${s.busy ? "busy candle" : "idle"}`;
   document.getElementById("auto").checked = s.auto;
   document.getElementById("stop").disabled = !s.busy;
   document.getElementById("cost").textContent = s.cost_usd ? `uso estimado ≈ US$ ${s.cost_usd.toFixed(2)} (con tu plan no se cobra aparte)` : "";

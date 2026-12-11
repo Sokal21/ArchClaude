@@ -105,7 +105,7 @@ function selectPc(pcName) {
 
 function populateWeapons() {
   const sel = document.getElementById("attack-weapon");
-  sel.innerHTML = '<option value="">Select weapon...</option>';
+  sel.innerHTML = '<option value="">Choose a weapon</option>';
   if (!selectedPc) return;
   for (const w of selectedPc.weapons) {
     const opt = document.createElement("option");
@@ -119,7 +119,7 @@ function populateTargets() {
   const selectors = ["attack-target", "spell-target"];
   for (const selId of selectors) {
     const sel = document.getElementById(selId);
-    sel.innerHTML = '<option value="">Select target...</option>';
+    sel.innerHTML = '<option value="">Choose a target</option>';
     if (!combatState) continue;
     // Enemies
     for (const e of (combatState.enemies ?? [])) {
@@ -170,7 +170,7 @@ function resetRollOptions(prefix) {
 }
 
 async function submitAttack() {
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const weaponId = parseInt(document.getElementById("attack-weapon").value);
   const d20 = parseInt(document.getElementById("attack-roll").value);
   const target = parseTarget(document.getElementById("attack-target").value);
@@ -242,7 +242,7 @@ async function submitDamage() {
 
 async function submitSpell() {
   // The resolver spends the slot and computes attack/DC; the AI DM resolves the effect.
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const spellName = document.getElementById("spell-name").value.trim();
   if (!spellName) return showToast("Enter a spell name");
   const level = parseInt(document.getElementById("spell-level").value) || 0;
@@ -278,7 +278,7 @@ async function submitSpell() {
 }
 
 async function submitSave() {
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const ability = document.getElementById("save-ability").value;
   const d20 = parseInt(document.getElementById("save-roll").value);
   const dc = parseInt(document.getElementById("save-dc").value);
@@ -306,7 +306,7 @@ async function submitSave() {
 }
 
 async function submitCheck() {
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const skill = document.getElementById("check-skill").value;
   const d20 = parseInt(document.getElementById("check-roll").value);
   if (!d20) return showToast("Enter d20 roll");
@@ -330,7 +330,7 @@ async function submitCheck() {
 }
 
 async function submitFreeAction() {
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const desc = document.getElementById("free-action-text").value;
   if (!desc) return showToast("Describe your action");
 
@@ -340,7 +340,7 @@ async function submitFreeAction() {
 }
 
 async function submitSay() {
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   const text = document.getElementById("say-text").value;
   if (!text) return showToast("Enter dialogue");
 
@@ -365,7 +365,8 @@ function renderCombatState() {
     const btn = document.createElement("button");
     btn.className = "pc-select-btn" + (selectedPc?.name === pc.name ? " active" : "");
     btn.dataset.name = pc.name;
-    btn.innerHTML = `<strong>${esc(pc.name)}</strong><br>${esc(pc.class)} ${esc(pc.level)} | ${esc(pc.hp)}/${esc(pc.max_hp)} HP`;
+    btn.setAttribute("aria-pressed", selectedPc?.name === pc.name ? "true" : "false");
+    btn.innerHTML = `<strong>${esc(pc.name)}</strong><span>${esc(pc.class)} ${esc(pc.level)} · ${esc(pc.hp)}/${esc(pc.max_hp)} hp</span>`;
     btn.onclick = () => selectPc(pc.name);
     pcSelector.appendChild(btn);
   }
@@ -381,12 +382,14 @@ function renderCombatState() {
   for (const e of combatState.enemies ?? []) {
     const div = document.createElement("div");
     div.className = "enemy-card";
-    const pct = (e.hp / e.max_hp) * 100;
-    div.innerHTML = `<strong>${esc(e.name)}</strong> | HP: ${e.hp}/${e.max_hp} | AC: ${e.ac}
-      <div class="hp-bar-bg"><div class="hp-bar" style="width:${pct}%;background:${pct > 50 ? "#c62828" : "#b71c1c"}"></div></div>
-      ${e.conditions?.length ? `<span class="conditions">${esc(e.conditions.join(", "))}</span>` : ""}`;
+    const pct = Math.max(0, Math.min(100, (e.hp / e.max_hp) * 100));
+    div.innerHTML = `<div class="row"><strong>${esc(e.name)}</strong><span class="ac" title="Armor class">AC ${esc(e.ac)}</span></div>
+      <div class="vitae dying"><span style="width:${pct}%"></span></div>
+      ${e.conditions?.length ? `<div class="conditions">${esc(e.conditions.join(", "))}</div>` : ""}`;
     enemyList.appendChild(div);
   }
+
+  if (!enemyList.children.length) enemyList.innerHTML = '<p class="empty">No foes in sight.</p>';
 
   populateWeapons();
   populateTargets();
@@ -397,13 +400,14 @@ function renderInitiative(order, currentIndex) {
   container.innerHTML = "";
   for (let i = 0; i < order.length; i++) {
     const div = document.createElement("div");
-    div.className = "init-entry" + (i === currentIndex ? " active" : "");
-    div.textContent = `${order[i].name} (${order[i].init})`;
+    div.className = "init-entry" + (order[i].actor_kind === "npc_instance" ? " foe" : "") + (i === currentIndex ? " active" : "");
+    div.innerHTML = `<span>${esc(order[i].name)}</span><span class="init">${esc(order[i].init)}</span>`;
     container.appendChild(div);
   }
+  if (!order.length) container.innerHTML = '<p class="empty">No fight yet.</p>';
   const indicator = document.getElementById("turn-indicator");
   if (currentIndex >= 0 && order[currentIndex]?.actor_kind === "pc") {
-    indicator.textContent = `${order[currentIndex].name}'s Turn!`;
+    indicator.textContent = `${order[currentIndex].name}’s turn`;
     indicator.classList.remove("hidden");
   } else {
     indicator.classList.add("hidden");
@@ -415,12 +419,11 @@ function renderPartyStatus(pcs) {
   container.innerHTML = "";
   for (const pc of pcs) {
     const pct = Math.max(0, Math.min(100, (pc.hp / pc.max_hp) * 100));
-    const color = pct > 50 ? "#4caf50" : pct > 25 ? "#ff9800" : "#f44336";
+    const state = pct > 50 ? "" : pct > 25 ? " wounded" : " dying";
     const card = document.createElement("div");
     card.className = "pc-card";
-    card.innerHTML = `<div class="pc-name">${esc(pc.name)}</div>
-      <div class="hp-bar-bg"><div class="hp-bar" style="width:${pct}%;background:${color}"></div></div>
-      <div class="hp-text">${pc.hp}/${pc.max_hp} HP</div>
+    card.innerHTML = `<div class="row"><span class="pc-name">${esc(pc.name)}</span><span class="hp-text">${esc(pc.hp)}/${esc(pc.max_hp)}</span></div>
+      <div class="vitae${state}"><span style="width:${pct}%"></span></div>
       ${pc.conditions?.length ? `<div class="conditions">${esc(pc.conditions.join(", "))}</div>` : ""}`;
     container.appendChild(card);
   }
@@ -429,25 +432,39 @@ function renderPartyStatus(pcs) {
 function renderNarration(text, intensity) {
   const el = document.getElementById("narration-text");
   el.textContent = text;
-  el.className = intensity === "climax" ? "intensity-climax" : intensity === "tense" ? "intensity-tense" : "";
+  const ink = intensity === "climax" ? " gilt" : (renderNarration.count = (renderNarration.count ?? 0) + 1) % 2 ? "" : " lapis";
+  el.className = `${intensity === "terse" ? "" : "illuminated"}${ink} intensity-${intensity ?? "normal"}`;
 }
 
 function showResult(text) {
   const el = document.getElementById("action-result");
+  el.classList.remove("warning");
   el.textContent = text;
   el.classList.remove("hidden");
   setTimeout(() => el.classList.add("hidden"), 8000);
 }
 
 function showToast(text) {
-  showResult("⚠ " + text);
+  showResult(text);
+  document.getElementById("action-result").classList.add("warning");
+}
+
+/** One readable line per roll resolved at the table. */
+function describeRoll(p) {
+  const r = p.result ?? {};
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (p.type === "attack") return `${time} · ${p.attacker} attacks${p.target ? ` ${p.target}` : ""}: ${r.total} vs AC ${r.target_ac}, ${r.critical ? "critical hit" : r.hit ? "hit" : "miss"}`;
+  if (p.type === "damage") return `${time} · ${p.target ?? "Target"} takes ${p.damage?.final_damage ?? "?"} damage`;
+  if (p.type === "save") return `${time} · ${p.pc} ${String(p.ability ?? "").toUpperCase()} save: ${r.total} vs DC ${r.dc}, ${r.success ? "success" : "failure"}`;
+  if (p.type === "check") return `${time} · ${p.pc} ${p.skill}: ${r.total}`;
+  return `${time} · ${p.type}`;
 }
 
 function addToLog(payload) {
   const log = document.getElementById("action-log");
   const entry = document.createElement("div");
   entry.className = "log-entry";
-  entry.textContent = `[${new Date().toLocaleTimeString()}] ${payload.type}: ${JSON.stringify(payload.result ?? payload)}`;
+  entry.textContent = describeRoll(payload);
   log.prepend(entry);
   // Keep only last 20 entries
   while (log.children.length > 20) log.removeChild(log.lastChild);
@@ -532,7 +549,7 @@ function voiceInput(targetId) {
 /** Global voice command — speaks a full action and routes it. */
 function voiceCommand() {
   if (!recognition) return showToast("Speech recognition not supported in this browser");
-  if (!selectedPc) return showToast("Select a PC first");
+  if (!selectedPc) return showToast("Choose your character first (top of the page).");
   activeVoiceTarget = null;
   document.getElementById("voice-cmd-btn").classList.add("recording");
   document.getElementById("voice-transcript").textContent = "Listening...";

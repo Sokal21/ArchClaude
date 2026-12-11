@@ -1,0 +1,273 @@
+/*
+ * ArchClaude theme — a candlelit scriptorium beside the war table.
+ *
+ * Every screen is an object on the table: the TV is the chronicle being
+ * illuminated as the story happens, the phone is the adventurer's sheet, the
+ * DM console is the back of the DM's screen. Vellum and oak, iron-gall ink,
+ * vermilion rubrics, lapis and gold leaf. The one loud element is the
+ * illuminated initial that opens each passage of narration.
+ *
+ * Served at /theme/theme.css by every UI server; fonts live in /theme/fonts.
+ */
+
+/* ── Fonts (local, so the table works without internet) ── */
+@font-face {
+  font-family: "Grenze Gotisch";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/grenze-gotisch-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Grenze Gotisch";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/grenze-gotisch-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("fonts/alegreya-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("fonts/alegreya-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("fonts/alegreya-latin-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("fonts/alegreya-latin-ext-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ── Tokens ── */
+:root {
+  /* Surfaces */
+  --vellum: #ded3b0;          /* aged calfskin, a little green, never cream */
+  --vellum-deep: #cbbd93;     /* foxed edges, inset fields */
+  --oak: #17120d;             /* the table at night */
+  --oak-2: #241b13;           /* worn leather, panels on the table */
+  --oak-3: #33271b;           /* raised wood, hover */
+
+  /* Inks */
+  --ink: #2b2118;             /* iron-gall ink */
+  --ink-soft: #5c4b39;        /* faded ink: metadata, hints */
+  --rubric: #a8321f;          /* vermilion: headings, danger, the active turn */
+  --rubric-dark: #7a2214;
+  --lapis: #24407a;           /* ultramarine: the DM's voice, links */
+  --gold: #b8913a;            /* gold leaf: borders, climax */
+  --gold-bright: #e3c778;
+  --verdigris: #4f7a64;       /* healthy, success */
+  --ochre: #b8772a;           /* wounded */
+
+  /* On-dark text (candlelight on oak) */
+  --candle: #ecdcb8;
+  --candle-dim: #a8957a;
+
+  /* Type */
+  --font-black: "Grenze Gotisch", "UnifrakturMaguntia", "Times New Roman", serif;
+  --font-text: "Alegreya", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+
+  /* A 1.25 scale from a 17px body */
+  --t-xs: 0.75rem;
+  --t-sm: 0.875rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.3125rem;
+  --t-xl: 1.65rem;
+  --t-2xl: 2.05rem;
+
+  --radius-slip: 3px;          /* paper is cut, not rounded */
+  --shadow-paper: 0 1px 0 rgba(255, 245, 215, .35) inset, 0 6px 18px rgba(0, 0, 0, .45);
+  --focus: 0 0 0 2px var(--oak), 0 0 0 4px var(--gold-bright);
+
+  /* Textures, drawn here so nothing has to be downloaded */
+  --tex-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .12 0 0 0 0 .07 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tex-wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .09' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .38 0 0 0 0 .22 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='600' height='300' filter='url(%23w)'/%3E%3C/svg%3E");
+}
+
+/* ── Surfaces ── */
+
+/* Vellum: grain, darker edges where hands have held it */
+.vellum {
+  color: var(--ink);
+  background-color: var(--vellum);
+  background-image:
+    var(--tex-grain),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(122, 84, 40, .28) 100%),
+    radial-gradient(40% 30% at 85% 10%, rgba(140, 100, 45, .12), transparent 70%);
+}
+
+/* Oak: the table under everything */
+.oak {
+  color: var(--candle);
+  background-color: var(--oak);
+  background-image:
+    var(--tex-wood),
+    radial-gradient(70% 60% at 50% 0%, rgba(227, 160, 70, .10), transparent 70%);
+}
+
+/* ── Type ── */
+.blackletter {
+  font-family: var(--font-black);
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.05;
+}
+
+/* Gold rule with a lozenge in the middle, used between sections */
+.rule {
+  border: 0;
+  height: 9px;
+  margin: 14px 0;
+  background:
+    linear-gradient(var(--gold), var(--gold)) left center / calc(50% - 9px) 1px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) right center / calc(50% - 9px) 1px no-repeat,
+    conic-gradient(from 45deg at 50% 50%, var(--gold) 0 25%, transparent 0 50%, var(--gold) 0 75%, transparent 0) center / 7px 7px no-repeat;
+  opacity: .8;
+}
+
+/*
+ * Illuminated initial: the first letter of a passage, set in a square of
+ * vermilion or lapis with a gold frame. `.illuminated.gilt` = climax.
+ */
+.illuminated::first-letter {
+  float: left;
+  /* Alegreya, not blackletter: a capital players must read at a glance */
+  font-family: var(--font-text);
+  font-weight: 800;
+  font-size: 3.05em;
+  line-height: .8;
+  padding: .14em .16em .1em;
+  margin: .06em .18em 0 0;
+  color: var(--vellum);
+  background: var(--rubric);
+  box-shadow: inset 0 0 0 2px var(--rubric), inset 0 0 0 3px var(--gold-bright), 0 0 0 1px var(--gold);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+}
+.illuminated.lapis::first-letter { background: var(--lapis); box-shadow: inset 0 0 0 2px var(--lapis), inset 0 0 0 3px var(--gold-bright), 0 0 0 1px var(--gold); }
+.illuminated.gilt::first-letter {
+  color: var(--rubric-dark);
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold) 45%, #8a6a24 55%, var(--gold-bright));
+  box-shadow: inset 0 0 0 2px var(--rubric-dark), 0 0 0 1px var(--gold);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, .5);
+}
+
+/* ── Controls ── */
+
+/* Primary action: a vermilion seal plate with a gilt inner edge */
+.btn-seal {
+  font-family: var(--font-black);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: .02em;
+  color: var(--vellum);
+  background: radial-gradient(120% 140% at 30% 20%, #c4482f, var(--rubric) 45%, var(--rubric-dark));
+  border: 1px solid var(--rubric-dark);
+  border-radius: var(--radius-slip);
+  box-shadow: inset 0 0 0 2px rgba(227, 199, 120, .55), 0 2px 0 var(--rubric-dark), 0 4px 10px rgba(0, 0, 0, .35);
+  padding: .5em 1.2em .45em;
+  cursor: pointer;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+}
+.btn-seal:hover { filter: brightness(1.08); }
+.btn-seal:active { transform: translateY(1px); box-shadow: inset 0 0 0 2px rgba(227, 199, 120, .55), 0 1px 0 var(--rubric-dark); }
+
+/* Secondary: a brass-edged plate on wood */
+.btn-brass {
+  font-family: var(--font-text);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--candle);
+  background: linear-gradient(var(--oak-3), var(--oak-2));
+  border: 1px solid #6b5431;
+  border-radius: var(--radius-slip);
+  box-shadow: inset 0 1px 0 rgba(227, 199, 120, .18);
+  padding: .45em .9em;
+  cursor: pointer;
+}
+.btn-brass:hover { border-color: var(--gold); color: #fff3d6; }
+.btn-brass:disabled { opacity: .45; cursor: default; }
+
+/* Fields: ruled lines on vellum, written in ink */
+.field {
+  font-family: var(--font-text);
+  font-size: var(--t-md);
+  color: var(--ink);
+  background: rgba(255, 250, 230, .45);
+  border: 1px solid rgba(92, 75, 57, .45);
+  border-bottom: 2px solid var(--ink-soft);
+  border-radius: 2px;
+  padding: .5em .6em;
+}
+.field::placeholder { color: rgba(92, 75, 57, .7); font-style: italic; }
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Vitae: hit points as a stroke of ink colour in a ruled frame */
+.vitae {
+  height: 9px;
+  border: 1px solid var(--ink-soft);
+  background: rgba(43, 33, 24, .15);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.vitae > span {
+  display: block;
+  height: 100%;
+  background: var(--verdigris);
+  transition: width .6s ease;
+}
+.vitae.wounded > span { background: var(--ochre); }
+.vitae.dying > span { background: var(--rubric); }
+
+/* Candle: the "DM is thinking" mark — a small flame that flickers */
+.candle {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  font-family: var(--font-text);
+  font-style: italic;
+}
+.candle::before {
+  content: "";
+  width: .55em;
+  height: .85em;
+  border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+  background: radial-gradient(circle at 50% 70%, #fff6c8, #f2b84b 45%, #c2541f 80%);
+  box-shadow: 0 0 10px 3px rgba(242, 184, 75, .55);
+  animation: flicker 1.3s infinite alternate;
+}
+@keyframes flicker {
+  0% { transform: scale(1, 1) rotate(-2deg); opacity: .9; }
+  40% { transform: scale(.92, 1.08) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1.04, .94) rotate(-1deg); opacity: .85; }
+}
+
+.hidden { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

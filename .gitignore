@@ -35,3 +35,6 @@ dist/
 
 # Battle map autosave (restored on restart; not campaign content)
 **/maps/_autosave.json
+
+# Theme fonts copied from @fontsource at build time
+packages/ui-theme/fonts/

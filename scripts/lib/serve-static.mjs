@@ -27,7 +27,11 @@ const MIME_TYPES = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json",
+  ".woff2": "font/woff2",
 };
+
+/** Shared medieval theme (CSS + fonts), served at /theme/ by every UI. */
+const THEME_DIR = resolve(new URL("../../packages/ui-theme", import.meta.url).pathname);
 
 /** Maps a request URL to a file path inside root, or null if it escapes. */
 export function resolveRequestPath(root, url) {
@@ -85,7 +89,11 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
       res.writeHead(405).end();
       return;
     }
-    let file = resolveRequestPath(root, req.url);
+    const fromTheme = pathname.startsWith("/theme/");
+    let file = fromTheme
+      ? resolveRequestPath(THEME_DIR, req.url.replace(/^\/theme/, ""))
+      : resolveRequestPath(root, req.url);
+    if (fromTheme && file && !/\.(css|woff2)$/.test(file)) file = null;
     if (!file) {
       res.writeHead(404).end("Not found");
       return;
@@ -103,7 +111,7 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
       const body = await readFile(file);
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[extname(file)] ?? "application/octet-stream",
-        "Cache-Control": "no-cache",
+        "Cache-Control": extname(file) === ".woff2" ? "public, max-age=604800" : "no-cache",
       });
       res.end(req.method === "HEAD" ? undefined : body);
     } catch {

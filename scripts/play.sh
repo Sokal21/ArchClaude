@@ -36,7 +36,7 @@ if [ ! -f "$CAMPAIGN/campaign.db" ]; then
 fi
 
 # Check build
-if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ] || [ ! -f "$PROJECT_ROOT/packages/hub/dist/cli.js" ] || [ ! -f "$PROJECT_ROOT/packages/dm-server/dist/index.js" ]; then
+if [ ! -f "$PROJECT_ROOT/packages/combat-resolver/dist/index.js" ] || [ ! -f "$PROJECT_ROOT/packages/hub/dist/cli.js" ] || [ ! -f "$PROJECT_ROOT/packages/dm-server/dist/index.js" ] || [ ! -d "$PROJECT_ROOT/packages/ui-theme/fonts" ]; then
   echo "Packages not built. Building..."
   cd "$PROJECT_ROOT" && pnpm build
   echo ""

@@ -59,6 +59,7 @@ async function main() {
   const repoRoot = findRepoRoot(here) ?? process.cwd();
   const campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
   const publicDir = resolve(here, "..", "..", "public");
+  const themeDir = resolve(here, "..", "..", "..", "ui-theme");
 
   const db = new CampaignDB(campaignDir);
   migrate(db);
@@ -195,6 +196,7 @@ async function main() {
   // ── HTTP ──
   const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".woff2": "font/woff2",
   };
   const readBody = (req: import("node:http").IncomingMessage) =>
     new Promise<Record<string, unknown>>((res) => {
@@ -257,8 +259,11 @@ async function main() {
       }
       if (req.method !== "GET") return json(res, { error: "Not found" }, 404);
 
-      const file = resolve(publicDir, "." + (path === "/" ? "/index.html" : decodeURIComponent(path)));
-      if (!file.startsWith(publicDir + sep) || !existsSync(file)) {
+      const fromTheme = path.startsWith("/theme/");
+      const base = fromTheme ? themeDir : publicDir;
+      const rel = fromTheme ? path.slice("/theme".length) : path === "/" ? "/index.html" : path;
+      const file = resolve(base, "." + decodeURIComponent(rel));
+      if (!file.startsWith(base + sep) || !existsSync(file) || (fromTheme && !/\.(css|woff2)$/.test(file))) {
         res.writeHead(404).end("Not found");
         return;
       }

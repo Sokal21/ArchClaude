@@ -1,38 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ArchClaude — Game Table</title>
+  <title>ArchClaude — The Table</title>
+  <link rel="stylesheet" href="/theme/theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="oak">
   <div id="app">
-    <!-- Top bar: initiative tracker -->
-    <div id="initiative-bar">
-      <h3>Initiative</h3>
-      <div id="initiative-list"></div>
-    </div>
+    <!-- Initiative: banners hanging from the beam; the one whose turn it is hangs lower, gilded -->
+    <header id="beam">
+      <ol id="initiative-list" aria-label="Initiative order"></ol>
+    </header>
 
-    <div id="main-area">
-      <!-- Left: battle map (shown during combat) -->
-      <div id="map-container">
-        <canvas id="map-canvas"></canvas>
-        <div id="no-map-message">Theater of the Mind</div>
-      </div>
+    <main id="main-area">
+      <!-- The war table: battle map drawn on vellum -->
+      <section id="map-container" aria-label="Battle map">
+        <div class="map-frame vellum"><canvas id="map-canvas"></canvas></div>
+      </section>
 
-      <!-- Right: narration log (always visible) -->
-      <div id="narration-panel">
-        <h3>DM Narration</h3>
-        <div id="dm-thinking" class="dm-thinking hidden">The DM is thinking…</div>
-        <div id="narration-log"></div>
-      </div>
-    </div>
+      <!-- The chronicle: every passage of narration opens with an illuminated initial -->
+      <section id="folio" class="vellum" aria-label="Narration">
+        <div id="dm-thinking" class="candle hidden">The DM is weighing the next move…</div>
+        <div id="narration-log" aria-live="polite"></div>
+      </section>
+    </main>
 
-    <!-- Bottom: party status bar -->
-    <div id="party-bar">
-      <div id="party-list"></div>
-    </div>
+    <!-- The company: hit points as strokes of ink -->
+    <footer id="company">
+      <ul id="party-list"></ul>
+    </footer>
   </div>
 
   <script src="app.js"></script>

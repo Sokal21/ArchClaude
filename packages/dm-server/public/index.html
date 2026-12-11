@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ArchClaude · Consola del DM</title>
+  <link rel="stylesheet" href="/theme/theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="oak">
   <header>
-    <div class="brand">ArchClaude <span>· Consola del DM</span></div>
+    <div class="brand blackletter">ArchClaude</div>
     <div id="status" class="pill idle">Esperando</div>
     <label class="toggle" title="Cuando los jugadores actúan en la Player UI, Claude responde solo">
       <input type="checkbox" id="auto"> <span>Auto</span>
     </label>
     <div id="cost" class="muted"></div>
     <div class="spacer"></div>
-    <button id="stop" class="ghost" title="Corta el turno actual de Claude">Detener</button>
-    <button id="new" class="ghost" title="Claude empieza una conversación nueva (el estado de la campaña no se pierde)">Nueva conversación</button>
+    <button id="stop" class="btn-brass" title="Corta el turno actual de Claude">Detener</button>
+    <button id="new" class="btn-brass" title="Claude empieza una conversación nueva (el estado de la campaña no se pierde)">Nueva conversación</button>
   </header>
 
   <main>
@@ -24,7 +25,7 @@
       <div id="feed"></div>
       <form id="composer">
         <textarea id="input" rows="2" placeholder="Escribile a Claude como DM… (Enter envía, Shift+Enter salto de línea). Ej: «dm secret el posadero es un espía», «que aparezcan 3 lobos»"></textarea>
-        <button type="submit" id="send">Enviar</button>
+        <button type="submit" id="send" class="btn-seal">Enviar</button>
       </form>
     </section>
 

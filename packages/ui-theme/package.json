@@ -1,0 +1,14 @@
+{
+  "name": "@archclaude/ui-theme",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared medieval theme (tokens, textures, fonts) for the TV, Player UI and DM console",
+  "scripts": {
+    "build": "node copy-fonts.mjs",
+    "clean": "rm -rf fonts"
+  },
+  "dependencies": {
+    "@fontsource-variable/alegreya": "^5.3.1",
+    "@fontsource-variable/grenze-gotisch": "^5.3.1"
+  }
+}
