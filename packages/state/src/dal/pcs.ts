@@ -3,6 +3,17 @@ import type { PC, Senses, Saves, SpellSlots } from "@archclaude/shared";
 import { fromJson, toJson, toBool, fromBool } from "./json-helpers.js";
 import { conditionKey, hasCondition, withCondition, withoutCondition, tickConditionList } from "./conditions.js";
 import { CONDITION_EFFECTS, exhaustionEffects, exhaustionLevel, parseConditions } from "../rules-calculator.js";
+import { PCResourceDAL } from "./pc-resources.js";
+
+/** Hit dice the PC has left (all of them, = level, until some are spent). */
+export function hitDiceLeft(pc: PC): number {
+  return Math.min(pc.level, pc.hit_dice_current ?? pc.level);
+}
+
+function hitDieSides(pc: PC): number | null {
+  const m = (pc.hit_die ?? "").match(/d(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
 
 interface PCRow {
   id: number;
@@ -39,6 +50,8 @@ interface PCRow {
   wis: number;
   cha: number;
   proficiency_bonus: number;
+  hit_die: string | null;
+  hit_dice_current: number | null;
 }
 
 function rowToPC(row: PCRow): PC {
@@ -82,7 +95,10 @@ export function effectiveMaxHp(pc: PC): number {
 }
 
 export class PCDAL {
-  constructor(private db: Database) {}
+  private resources: PCResourceDAL;
+  constructor(private db: Database) {
+    this.resources = new PCResourceDAL(db);
+  }
 
   getById(id: number): PC | undefined {
     const row = this.db.prepare("SELECT * FROM pcs WHERE id = ?").get(id) as
@@ -158,6 +174,7 @@ export class PCDAL {
       "voice_profile", "notes",
       "str", "dex", "con", "int", "wis", "cha", "proficiency_bonus",
       "death_save_successes", "death_save_failures", "concentrating_on",
+      "hit_die", "hit_dice_current",
     ];
 
     for (const key of simple) {
@@ -395,7 +412,7 @@ export class PCDAL {
   /**
    * Long rest (5e 2014): needs at least 1 HP. Restores HP and spell slots,
    * reduces exhaustion by 1, ends concentration. Doesn't cure other
-   * conditions. Hit dice aren't tracked yet.
+   * conditions. Regains half the hit dice and every rest resource.
    */
   longRest(id: number): { pc: PC; notes: string[] } {
     const pc = this.getById(id);
@@ -426,15 +443,81 @@ export class PCDAL {
       };
     }
 
+    // Regain spent hit dice up to half the total (minimum 1).
+    const left = hitDiceLeft(pc);
+    if (left < pc.level) {
+      const regained = Math.min(pc.level - left, Math.max(1, Math.floor(pc.level / 2)));
+      updates.hit_dice_current = left + regained;
+      notes.push(`Hit dice: ${left} → ${left + regained} of ${pc.level}`);
+    }
+    const restored = this.resources.restore(id, "long");
+    if (restored.length) notes.push(`Restored: ${restored.map((r) => `${r.name} (${r.max})`).join(", ")}`);
+
     return { pc: this.update(id, updates), notes };
   }
 
-  shortRest(id: number, hitDiceHealing: number): PC {
+  /**
+   * Short rest (5e 2014): the player rolls any number of hit dice they have
+   * left; each heals its roll + CON modifier (min 0). Restores short-rest
+   * resources, and warlock pact slots.
+   */
+  shortRest(id: number, hitDiceRolls: number[] = []): { pc: PC; healed: number; notes: string[] } {
     const pc = this.getById(id);
     if (!pc) throw new Error(`PC ${id} not found`);
     if (hasCondition(pc.conditions_json, "dead")) throw new Error(`${pc.name} is dead`);
-    const newHp = Math.min(effectiveMaxHp(pc), pc.current_hp + Math.max(0, Math.floor(hitDiceHealing)));
-    return this.update(id, { current_hp: newHp });
+    const notes: string[] = [];
+    const left = hitDiceLeft(pc);
+    if (hitDiceRolls.length > left) throw new Error(`${pc.name} has only ${left} hit dice left (${pc.level} total)`);
+    const sides = hitDieSides(pc);
+    for (const r of hitDiceRolls) {
+      if (!Number.isInteger(r) || r < 1 || (sides !== null && r > sides)) {
+        throw new Error(`Invalid hit die roll ${r}${sides ? ` (1-${sides} on a ${pc.hit_die})` : ""}`);
+      }
+    }
+    if (hitDiceRolls.length && pc.current_hp === 0) notes.push("At 0 HP: spending hit dice still heals");
+    const con = Math.floor((pc.con - 10) / 2);
+    const healing = hitDiceRolls.reduce((sum, r) => sum + Math.max(0, r + con), 0);
+    const before = pc.current_hp;
+    const fields: Partial<PC> = {};
+    if (hitDiceRolls.length) {
+      fields.hit_dice_current = left - hitDiceRolls.length;
+      notes.push(`Spent ${hitDiceRolls.length} hit dice [${hitDiceRolls.join(", ")}] ${con >= 0 ? "+" : ""}${con} CON each → ${healing} HP; ${left - hitDiceRolls.length} left`);
+    }
+    if ((pc.class ?? "").toLowerCase() === "warlock" && pc.spell_slots_json) {
+      fields.spell_slots_json = { max: pc.spell_slots_json.max, current: { ...pc.spell_slots_json.max } };
+      notes.push("Pact Magic slots restored");
+    }
+    this.update(id, fields);
+    const healed = healing > 0 ? this.applyHealing(id, healing) : this.getById(id)!;
+    const restored = this.resources.restore(id, "short");
+    if (restored.length) notes.push(`Restored: ${restored.map((r) => `${r.name} (${r.max})`).join(", ")}`);
+    return { pc: healed, healed: healed.current_hp - before, notes };
+  }
+
+  /**
+   * Wizard Arcane Recovery (2014): once per day after a short rest, recover
+   * expended slots totalling up to half the wizard level (rounded up), none
+   * of 6th level or higher.
+   */
+  arcaneRecovery(id: number, slots: Record<string, number>): { pc: PC; notes: string[] } {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    const budget = Math.ceil(pc.level / 2);
+    const cur = { ...(pc.spell_slots_json?.current ?? {}) };
+    const max = pc.spell_slots_json?.max ?? {};
+    let total = 0;
+    for (const [lvl, n] of Object.entries(slots)) {
+      const l = parseInt(lvl, 10);
+      if (!Number.isInteger(n) || n < 1) throw new Error(`Invalid count for level ${lvl}`);
+      if (l >= 6) throw new Error("Arcane Recovery can't recover slots of 6th level or higher");
+      if ((cur[lvl] ?? 0) + n > (max[lvl] ?? 0)) throw new Error(`Only ${(max[lvl] ?? 0) - (cur[lvl] ?? 0)} level ${lvl} slots are spent`);
+      total += l * n;
+      cur[lvl] = (cur[lvl] ?? 0) + n;
+    }
+    if (total > budget) throw new Error(`Arcane Recovery recovers up to ${budget} slot levels at level ${pc.level} (asked for ${total})`);
+    this.resources.use(id, "arcane_recovery");
+    const updated = this.update(id, { spell_slots_json: { max, current: cur } });
+    return { pc: updated, notes: [`Recovered ${total} slot levels. Slots: ${JSON.stringify(cur)}`] };
   }
 
   // ── Condition tick (for round-based durations) ──

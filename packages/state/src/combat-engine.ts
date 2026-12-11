@@ -10,7 +10,8 @@
  */
 
 import type { Database } from "better-sqlite3";
-import type { AbilityName, PC, NPCInstance } from "@archclaude/shared";
+import type { AbilityName, PC, NPCInstance, CombatantStats, MonsterAttack, MonsterSaveAction } from "@archclaude/shared";
+import { PCResourceDAL } from "./dal/pc-resources.js";
 import { PCDAL } from "./dal/pcs.js";
 import { CombatDAL } from "./dal/combats.js";
 import { PCEquipmentDAL } from "./dal/pc-equipment.js";
@@ -37,9 +38,11 @@ export interface Combatant {
   vulnerabilities: string[];
   /** Dead PC or defeated monster. */
   out: boolean;
+  /** Parsed stat block (monsters added from a template). */
+  stats: CombatantStats | null;
 }
 
-export interface DamagePart { amount: number; type: string }
+export interface DamagePart { amount: number; type: string; magical?: boolean }
 
 export interface DamageReport {
   target: string;
@@ -89,11 +92,42 @@ export class CombatEngine {
   readonly pcs: PCDAL;
   readonly combats: CombatDAL;
   readonly equipment: PCEquipmentDAL;
+  readonly resources: PCResourceDAL;
 
   constructor(db: Database, private rng: Rng = cryptoRng) {
     this.pcs = new PCDAL(db);
     this.combats = new CombatDAL(db);
     this.equipment = new PCEquipmentDAL(db);
+    this.resources = new PCResourceDAL(db);
+  }
+
+  /** A stored attack by name ("scimitar", "Bite"); lists the options when missing. */
+  findAttack(c: Combatant, name: string): MonsterAttack {
+    const attacks = c.stats?.attacks ?? [];
+    const n = name.trim().toLowerCase();
+    const found = attacks.find((a) => a.name.toLowerCase() === n) ?? attacks.find((a) => a.name.toLowerCase().startsWith(n));
+    if (!found) {
+      throw new Error(
+        attacks.length
+          ? `${c.name} has no attack "${name}". Attacks: ${attacks.map((a) => a.name).join(", ")}`
+          : `${c.name} has no stored stat block: pass to_hit, damage and damage_type (or add it with template_key)`,
+      );
+    }
+    return found;
+  }
+
+  findSaveAction(c: Combatant, name: string): MonsterSaveAction {
+    const actions = c.stats?.save_actions ?? [];
+    const n = name.trim().toLowerCase();
+    const found = actions.find((a) => a.name.toLowerCase() === n) ?? actions.find((a) => a.name.toLowerCase().startsWith(n));
+    if (!found) {
+      throw new Error(
+        actions.length
+          ? `${c.name} has no save action "${name}". Has: ${actions.map((a) => a.name).join(", ")}`
+          : `${c.name} has no stored save-based actions: pass ability, dc and damage yourself`,
+      );
+    }
+    return found;
   }
 
   // ── Lookup ──
@@ -151,6 +185,7 @@ export class CombatEngine {
         target_immunities: c.immunities,
         target_vulnerabilities: c.vulnerabilities,
         target_conditions: c.conditions,
+        magical: p.magical,
       }),
     );
     const total = resolved.reduce((a, r) => a + r.final_damage, 0);
@@ -192,12 +227,16 @@ export class CombatEngine {
     attacker_id: number;
     target: TargetRef;
     attack_name: string;
-    to_hit: number;
+    /** Omit to use the attack stored from the monster's stat block. */
+    to_hit?: number;
     /** Damage dice with modifier, e.g. "1d6+2". */
-    damage: string;
-    damage_type: string;
+    damage?: string;
+    damage_type?: string;
     /** Extra damage riders, e.g. [{dice: "2d6", type: "poison"}]. */
     extra_damage?: { dice: string; type: string }[];
+    /** Ranged attack (default: from the stored attack, else melee). */
+    ranged?: boolean;
+    magical?: boolean;
     advantage?: boolean;
     disadvantage?: boolean;
     within_5ft?: boolean;
@@ -208,17 +247,26 @@ export class CombatEngine {
     const target = this.get(p.target);
     if (target.out) throw new Error(`${target.name} is already ${p.target.kind === "pc" ? "dead" : "defeated"}`);
 
+    const stored = p.to_hit === undefined || p.damage === undefined || p.damage_type === undefined ? this.findAttack(attacker, p.attack_name) : undefined;
+    const toHit = p.to_hit ?? stored!.to_hit;
+    const damage = p.damage ?? stored!.damage;
+    const damageType = p.damage_type ?? stored!.damage_type;
+    const extra = p.extra_damage ?? stored?.extra_damage;
+    const ranged = p.ranged ?? (stored ? stored.ranged && !stored.melee : false);
+    // Melee within 5 ft unless it's a reach attack (could be from farther) or ranged.
+    const within5 = p.within_5ft ?? (ranged ? false : stored?.reach_ft && stored.reach_ft > 5 ? undefined : true);
+
     const d20: [number, number] = [this.rng(20), this.rng(20)];
     const result = resolveAttack({
       d20_roll: d20[0],
       second_d20_roll: d20[1],
-      to_hit_modifier: p.to_hit,
+      to_hit_modifier: toHit,
       target_ac: target.ac,
       attacker_conditions: attacker.conditions,
       target_conditions: target.conditions,
       has_advantage: p.advantage,
       has_disadvantage: p.disadvantage,
-      within_5ft: p.within_5ft,
+      within_5ft: within5,
       cover: p.cover,
       bonus: p.bonus,
     });
@@ -234,18 +282,27 @@ export class CombatEngine {
     if (result.notes.length) lines.push(`Notes: ${result.notes.join("; ")}`);
 
     const report: MonsterAttackReport = {
-      attacker: attacker.name, target: target.name, attack: p.attack_name, d20, result, damage_rolls: [], lines,
+      attacker: attacker.name, target: target.name, attack: stored?.name ?? p.attack_name, d20, result, damage_rolls: [], lines,
     };
     if (!result.hit) return report;
+    if (!damage) {
+      if (stored?.rider) lines.push(`On hit (you adjudicate): ${stored.rider}`);
+      return report;
+    }
 
     const rolls = [
-      { roll: rollDice(p.damage, { critical: result.critical, rng: this.rng }), type: p.damage_type },
-      ...(p.extra_damage ?? []).map((e) => ({ roll: rollDice(e.dice, { critical: result.critical, rng: this.rng }), type: e.type })),
+      { roll: rollDice(damage, { critical: result.critical, rng: this.rng }), type: damageType },
+      ...(extra ?? []).map((e) => ({ roll: rollDice(e.dice, { critical: result.critical, rng: this.rng }), type: e.type })),
     ];
     report.damage_rolls = rolls.map((r) => `${formatRoll(r.roll)} ${r.type}`);
     lines.push(`Damage: ${report.damage_rolls.join(" + ")}`);
-    report.damage = this.dealDamage(p.target, rolls.map((r) => ({ amount: r.roll.total, type: r.type })), { critical: result.critical });
+    report.damage = this.dealDamage(
+      p.target,
+      rolls.map((r) => ({ amount: r.roll.total, type: r.type, magical: p.magical })),
+      { critical: result.critical },
+    );
     lines.push(...damageLines(report.damage));
+    if (stored?.rider && !report.damage.died) lines.push(`On hit (you adjudicate): ${stored.rider}`);
     return report;
   }
 
@@ -260,8 +317,11 @@ export class CombatEngine {
    */
   areaEffect(p: {
     targets: AreaTargetInput[];
-    ability: AbilityName;
-    dc: number;
+    /** A monster using one of its stored save actions (breath weapon...): fills ability, dc, damage, half, condition. */
+    source?: TargetRef;
+    action?: string;
+    ability?: AbilityName;
+    dc?: number;
     /** Damage already rolled (e.g. by the player casting it)... */
     damage_total?: number;
     /** ...or dice for the engine to roll once for everyone. */
@@ -270,10 +330,27 @@ export class CombatEngine {
     half_on_save?: boolean;
     condition_on_fail?: string;
   }): { damage_roll?: string; damage_amount: number; results: AreaTargetReport[]; lines: string[] } {
+    if (p.action) {
+      if (!p.source) throw new Error("action needs source (the monster using it)");
+      const src = this.assertCanAct(p.source);
+      const a = this.findSaveAction(src, p.action);
+      p = {
+        ...p,
+        ability: p.ability ?? a.ability,
+        dc: p.dc ?? a.dc,
+        damage_dice: p.damage_total === undefined ? p.damage_dice ?? a.damage : p.damage_dice,
+        damage_type: p.damage_type ?? a.damage_type,
+        half_on_save: p.half_on_save ?? a.half_on_save,
+        condition_on_fail: p.condition_on_fail ?? a.condition,
+      };
+    }
+    if (!p.ability || p.dc === undefined) throw new Error("ability and dc are required (or a stored action with source)");
+    const ability = p.ability;
+    const dc = p.dc;
     const missing = p.targets
       .filter((t) => t.target.kind === "pc" && t.d20 === undefined)
       .map((t) => this.get(t.target).name);
-    if (missing.length) throw new Error(`Ask ${missing.join(", ")} to roll a ${p.ability.toUpperCase()} save (d20) and pass it as d20`);
+    if (missing.length) throw new Error(`Ask ${missing.join(", ")} to roll a ${ability.toUpperCase()} save (d20) and pass it as d20`);
     if ((p.damage_total !== undefined || p.damage_dice) && !p.damage_type) throw new Error("damage_type is required with damage");
 
     let damageAmount = p.damage_total ?? 0;
@@ -284,7 +361,7 @@ export class CombatEngine {
       damageRoll = formatRoll(r);
     }
     const lines = [
-      `${p.ability.toUpperCase()} save DC ${p.dc}${damageAmount || damageRoll ? ` — ${damageRoll ?? damageAmount} ${p.damage_type ?? ""} damage${p.half_on_save ? ", half on a success" : ""}` : ""}`,
+      `${ability.toUpperCase()} save DC ${dc}${damageAmount || damageRoll ? ` — ${damageRoll ?? damageAmount} ${p.damage_type ?? ""} damage${p.half_on_save ? ", half on a success" : ""}` : ""}`,
     ];
 
     const results: AreaTargetReport[] = [];
@@ -298,18 +375,19 @@ export class CombatEngine {
       if (t.target.kind === "pc") {
         const pc = this.pcs.getById(t.target.id)!;
         save = resolveSave({
-          d20_roll: t.d20!, second_d20_roll: t.second_d20, ability: p.ability, pc,
-          proficient_saves: this.equipment.listSaveProficiencies(pc.id), dc: p.dc,
+          d20_roll: t.d20!, second_d20_roll: t.second_d20, ability, pc,
+          proficient_saves: this.equipment.listSaveProficiencies(pc.id), dc,
           active_conditions: c.conditions, has_advantage: t.advantage, has_disadvantage: t.disadvantage,
         });
       } else {
         const first = t.d20 ?? this.rng(20);
         const second = t.d20 === undefined ? this.rng(20) : t.second_d20;
+        const bonus = t.save_bonus ?? c.stats?.saves[ability];
         save = resolveRawSave({
-          d20_roll: first, second_d20_roll: second, ability: p.ability, bonus: t.save_bonus ?? 0, dc: p.dc,
+          d20_roll: first, second_d20_roll: second, ability, bonus: bonus ?? 0, dc,
           active_conditions: c.conditions, has_advantage: t.advantage, has_disadvantage: t.disadvantage,
         });
-        if (t.save_bonus === undefined) save.notes.push("No save_bonus given: used +0");
+        if (bonus === undefined) save.notes.push("No save_bonus given and no stat block: used +0");
       }
 
       const taken = save.success ? (p.half_on_save ? Math.floor(damageAmount / 2) : 0) : damageAmount;
@@ -321,7 +399,9 @@ export class CombatEngine {
         report.damage = this.dealDamage(t.target, [{ amount: taken, type: p.damage_type }]);
         lines.push(...damageLines(report.damage).map((l) => `  ${l}`));
       }
-      if (!save.success && p.condition_on_fail && !report.damage?.died) {
+      const immune = p.condition_on_fail && c.stats?.condition_immunities.includes(p.condition_on_fail.split(":")[0].toLowerCase());
+      if (!save.success && p.condition_on_fail && immune) lines.push(`  ${c.name} is immune to ${p.condition_on_fail.split(":")[0]}`);
+      if (!save.success && p.condition_on_fail && !immune && !report.damage?.died) {
         const notes = this.addCondition(t.target, p.condition_on_fail);
         report.condition_applied = p.condition_on_fail;
         lines.push(`  ${c.name} is now ${p.condition_on_fail}`, ...notes.map((n) => `  ${n}`));
@@ -329,6 +409,29 @@ export class CombatEngine {
       results.push(report);
     }
     return { damage_roll: damageRoll, damage_amount: damageAmount, results, lines };
+  }
+
+  // ── Class resources ──
+
+  /**
+   * Spends a limited-use feature (Channel Divinity, Ki...) or points from a
+   * pool (Lay on Hands HP). With heal_target, the amount heals that creature.
+   */
+  useResource(pc: TargetRef, resource: string, amount = 1, healTarget?: TargetRef): string[] {
+    if (pc.kind !== "pc") throw new Error("Resources are tracked for PCs only");
+    const user = this.assertCanAct(pc);
+    if (healTarget) {
+      const t = this.get(healTarget);
+      if (t.out) throw new Error(`${t.name} is ${healTarget.kind === "pc" ? "dead" : "defeated"}: healing has no effect`);
+    }
+    const r = this.resources.use(pc.id, resource, amount);
+    const lines = [`${user.name} uses ${r.name}${amount > 1 ? ` (${amount})` : ""}: ${r.current}/${r.max} left`];
+    if (healTarget) {
+      const before = this.get(healTarget);
+      const after = this.heal(healTarget, amount);
+      lines.push(`${after.name} heals ${after.hp - before.hp}. HP: ${after.hp}/${after.max_hp}`);
+    }
+    return lines;
   }
 
   // ── Conditions ──
@@ -392,6 +495,7 @@ function fromPC(pc: PC): Combatant {
     immunities: pc.immunities_json ?? [],
     vulnerabilities: [],
     out: hasCondition(pc.conditions_json, "dead"),
+    stats: null,
   };
 }
 
@@ -407,5 +511,6 @@ function fromInstance(inst: NPCInstance): Combatant {
     immunities: inst.immunities_json ?? [],
     vulnerabilities: inst.vulnerabilities_json ?? [],
     out: inst.defeated,
+    stats: inst.stats_json,
   };
 }

@@ -23,6 +23,8 @@ const TOOL_EVENTS: Record<string, { type: EventType; source: EventSource }> = {
   area_effect: { type: EVENT_TYPES.DAMAGE_DEALT, source: "combat" },
   death_save: { type: EVENT_TYPES.PC_ACTION_SUBMITTED, source: "combat" },
   spend_spell_slot: { type: EVENT_TYPES.PC_ACTION_SUBMITTED, source: "combat" },
+  use_resource: { type: EVENT_TYPES.PC_ACTION_SUBMITTED, source: "combat" },
+  arcane_recovery: { type: EVENT_TYPES.PC_ACTION_SUBMITTED, source: "orchestrator" },
   apply_healing: { type: EVENT_TYPES.HEALING_APPLIED, source: "combat" },
   apply_condition: { type: EVENT_TYPES.CONDITION_APPLIED, source: "combat" },
   remove_condition: { type: EVENT_TYPES.CONDITION_REMOVED, source: "combat" },

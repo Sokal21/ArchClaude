@@ -333,6 +333,8 @@ export function resolveDamage(params: {
   target_vulnerabilities?: string[] | null;
   /** Target conditions (petrified = resistance to all damage). */
   target_conditions?: string[];
+  /** Magical damage ignores "...from nonmagical attacks" resistances/immunities. */
+  magical?: boolean;
 }): DamageResult {
   const notes: string[] = [];
   const rawTotal = params.damage_roll + params.damage_bonus;
@@ -350,18 +352,20 @@ export function resolveDamage(params: {
 
   const total = Math.max(0, rawTotal);
   const petrified = (params.target_conditions ?? []).includes("petrified");
-  if (immunities.includes(dmgType)) {
+  const nonmagicalHit = !params.magical;
+  const applies = (list: string[]) => list.includes(dmgType) || (nonmagicalHit && list.includes(`${dmgType}:nonmagical`));
+  if (applies(immunities)) {
     final = 0;
     resistance_applied = "immune";
     notes.push(`Target is IMMUNE to ${params.damage_type} → 0 damage`);
   } else {
     final = total;
-    const resistant = resistances.includes(dmgType) || petrified;
+    const resistant = applies(resistances) || petrified;
     const vulnerable = vulnerabilities.includes(dmgType);
     // 5e applies resistance, then vulnerability; both together cancel out (with rounding).
     if (resistant) {
       final = Math.floor(final / 2);
-      notes.push(`Target is RESISTANT to ${params.damage_type}${petrified && !resistances.includes(dmgType) ? " (petrified)" : ""} → half damage (${total} → ${final})`);
+      notes.push(`Target is RESISTANT to ${params.damage_type}${petrified && !applies(resistances) ? " (petrified)" : !resistances.includes(dmgType) ? " (nonmagical)" : ""} → half damage (${total} → ${final})`);
     }
     if (vulnerable) {
       const before = final;

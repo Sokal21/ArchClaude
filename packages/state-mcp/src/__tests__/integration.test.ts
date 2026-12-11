@@ -366,4 +366,47 @@ describe("State MCP integration", () => {
 
     await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
   });
+  it("add_combatant with a template stores the stat block; monster_attack and area_effect need no numbers", async () => {
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    mkdirSync(join(tmpDir, "homebrew"), { recursive: true });
+    writeFileSync(join(tmpDir, "homebrew", "monsters.json"), JSON.stringify([{
+      slug: "homebrew:ash-hound", name: "Ash Hound", armor_class: 13, hit_points: 22,
+      strength: 14, dexterity: 15, constitution: 13, intelligence: 3, wisdom: 12, charisma: 6, dexterity_save: 4,
+      damage_immunities: "fire",
+      actions: [
+        { name: "Bite", desc: "Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage plus 3 (1d6) fire damage." },
+        { name: "Ash Breath (Recharge 6)", desc: "The hound exhales ash in a 15-foot cone. Each creature in that area must make a DC 11 Constitution saving throw, taking 7 (2d6) fire damage on a failed save, or half as much damage on a successful one." },
+      ],
+    }]));
+    await client.callTool({ name: "start_combat", arguments: {} });
+    const added = text(await client.callTool({
+      name: "add_combatant", arguments: { display_name: "Hound", template_key: "homebrew:ash-hound", count: 2 },
+    }));
+    expect(added).toContain("Added Hound 1 (HP: 22, AC: 13");
+    expect(added).toContain("Added Hound 2");
+    expect(added).toContain("Attack Bite: +4, 2d4+2 piercing + 1d6 fire");
+    expect(added).toContain("Save action Ash Breath: DC 11 CON, 2d6 fire (half on save) [recharge 6]");
+
+    const atk = text(await client.callTool({
+      name: "monster_attack", arguments: { attacker: "Hound 1", target: "TestHero", attack_name: "bite" },
+    }));
+    expect(atk).toMatch(/Hound 1 → TestHero \(bite\): d20 \d+ \+ 4/);
+
+    const breath = await client.callTool({
+      name: "area_effect", arguments: { source: "Hound 1", action: "ash breath", targets: [{ name: "Hound 2" }] },
+    });
+    expect(text(breath)).toMatch(/CON save DC 11/);
+    expect(text(breath)).toMatch(/Hound 2: .* \+ 1 = /); // CON 13 → +1 from the stat block
+    await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
+  });
+
+  it("short rest spends hit dice and get_pc shows resources", async () => {
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    await client.callTool({ name: "apply_damage", arguments: { target: "TestHero", amount: 10, damage_type: "slashing" } });
+    const sr = text(await client.callTool({ name: "short_rest", arguments: { name: "TestHero", hit_dice_rolls: [5] } }));
+    expect(sr).toMatch(/Spent 1 hit dice \[5\]/);
+    const pc = JSON.parse(text(await client.callTool({ name: "get_pc", arguments: { name: "TestHero" } })));
+    expect(pc.hit_dice).toMatch(/^4\/5 d10$/);
+    expect(pc.resources.join(",")).toMatch(/Second Wind: 1\/1/);
+  });
 });

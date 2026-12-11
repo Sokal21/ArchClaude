@@ -48,17 +48,18 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
     "monster_attack",
     {
       description:
-        "A monster/NPC makes one attack. The engine rolls the d20s and damage, applies conditions (prone, invisible, unconscious auto-crit...), cover, the target's resistances, death save failures and concentration, and writes the result. Call once per attack (multiattack = several calls). Narrate from the output.",
+        "A monster/NPC makes one attack. The engine rolls the d20s and damage, applies conditions (prone, invisible, unconscious auto-crit...), cover, the target's resistances, death save failures and concentration, and writes the result. Monsters added with a template only need attacker, target and attack_name. Call once per attack (multiattack = several calls). Narrate from the output.",
       inputSchema: {
         attacker: z.string().describe("Monster display name in the active combat (e.g. 'Goblin 2')"),
         target: z.string().describe("Target name (PC or another combatant)"),
-        attack_name: z.string().describe("Attack from the stat block, e.g. 'Scimitar'"),
-        to_hit: z.number().describe("Attack bonus from the stat block"),
-        damage: z.string().describe("Damage dice with modifier from the stat block, e.g. '1d6+2'"),
-        damage_type: z.string(),
+        attack_name: z.string().describe("Attack name, e.g. 'Scimitar'. If the monster was added with a template, that's all you need."),
+        to_hit: z.number().optional().describe("Only for monsters without a stored stat block"),
+        damage: z.string().optional().describe("Only without a stored stat block: dice with modifier, e.g. '1d6+2'"),
+        damage_type: z.string().optional().describe("Only without a stored stat block"),
+        magical: z.boolean().optional().describe("Magical attack (bypasses 'nonmagical' resistances)"),
         extra_damage: z.array(z.object({ dice: z.string(), type: z.string() })).optional()
           .describe("Extra damage riders, e.g. [{dice: '2d6', type: 'poison'}]"),
-        ranged: z.boolean().optional().describe("Ranged attack (default: melee within 5 ft)"),
+        ranged: z.boolean().optional().describe("Ranged attack (default: from the stored attack, else melee)"),
         within_5ft: z.boolean().optional().describe("Override: attacker within 5 ft of the target (reach attacks from 10 ft: false)"),
         advantage: z.boolean().optional().describe("Advantage from something the engine can't see (pack tactics, help, hidden attacker)"),
         disadvantage: z.boolean().optional().describe("Disadvantage from something the engine can't see (long range, enemy adjacent to a ranged attacker)"),
@@ -80,7 +81,9 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
           extra_damage: a.extra_damage,
           advantage: a.advantage,
           disadvantage: a.disadvantage,
-          within_5ft: a.within_5ft ?? !a.ranged,
+          ranged: a.ranged,
+          magical: a.magical,
+          within_5ft: a.within_5ft,
           cover: a.cover,
           bonus: a.bonus,
         });
@@ -100,11 +103,16 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
         extra: z.array(z.object({ amount: z.number().min(0), type: z.string() })).optional()
           .describe("Other damage types from the same source, e.g. Divine Smite radiant on a slashing hit"),
         critical: z.boolean().optional().describe("From a critical hit (2 death save failures on a PC at 0 HP)"),
+        magical: z.boolean().optional().describe("Magical source: spells, magic weapons (bypasses 'nonmagical' resistances like a ghost's)"),
       },
     },
-    async ({ target, amount, damage_type, extra, critical }) =>
+    async ({ target, amount, damage_type, extra, critical, magical }) =>
       run(() => {
-        const report = engine.dealDamage(engine.findTarget(target), [{ amount, type: damage_type }, ...(extra ?? [])], { critical });
+        const report = engine.dealDamage(
+          engine.findTarget(target),
+          [{ amount, type: damage_type, magical }, ...(extra ?? []).map((e) => ({ ...e, magical }))],
+          { critical },
+        );
         return damageLines(report).join("\n");
       }),
   );
@@ -113,18 +121,20 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
     "area_effect",
     {
       description:
-        "Resolve an effect that makes one or more creatures save (Fireball, Burning Hands, breath weapon, trap, Hold Person). Monsters' saves are rolled by the engine from their save bonus; PCs need the player's d20. Damage is rolled once (or pass the caster's total), halved on success if half_on_save, then applied with resistances. Optional condition on a failed save.",
+        "Resolve an effect that makes one or more creatures save (Fireball, Burning Hands, breath weapon, trap, Hold Person). Monsters' saves are rolled by the engine (save bonus from their stored stat block, or save_bonus); PCs need the player's d20. A monster's own breath weapon: source + action and nothing else. Damage is rolled once (or pass the caster's total), halved on success if half_on_save, then applied with resistances. Optional condition on a failed save.",
       inputSchema: {
         targets: z.array(z.object({
           name: z.string(),
           d20: z.number().min(1).max(20).optional().describe("Player's d20 (required for PCs)"),
           second_d20: z.number().min(1).max(20).optional().describe("Player's second d20 with advantage/disadvantage"),
-          save_bonus: z.number().optional().describe("Monster's save bonus for this ability (stat block)"),
+          save_bonus: z.number().optional().describe("Monster's save bonus (only if it has no stored stat block)"),
           advantage: z.boolean().optional(),
           disadvantage: z.boolean().optional(),
         })),
-        ability,
-        dc: z.number(),
+        source: z.string().optional().describe("Monster using a stored save action (with action)"),
+        action: z.string().optional().describe("Stored save action, e.g. 'Fire Breath': fills ability, dc, damage, half_on_save, condition"),
+        ability: ability.optional().describe("Required unless using a stored action"),
+        dc: z.number().optional().describe("Required unless using a stored action"),
         damage_total: z.number().min(0).optional().describe("Damage already rolled (a player's spell)"),
         damage_dice: z.string().optional().describe("Or dice for the engine to roll once (a monster's effect), e.g. '8d6'"),
         damage_type: z.string().optional(),
@@ -139,7 +149,9 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
             target: engine.findTarget(t.name), d20: t.d20, second_d20: t.second_d20,
             save_bonus: t.save_bonus, advantage: t.advantage, disadvantage: t.disadvantage,
           })),
-          ability: a.ability as AbilityName,
+          source: a.source ? engine.findTarget(a.source) : undefined,
+          action: a.action,
+          ability: a.ability as AbilityName | undefined,
           dc: a.dc,
           damage_total: a.damage_total,
           damage_dice: a.damage_dice,
@@ -245,6 +257,38 @@ export function registerEngineTools(server: McpServer, db: CampaignDB) {
         const current = { ...slots.current, [key]: left - 1 };
         engine.pcs.update(pc.id, { spell_slots_json: { max: slots.max, current } });
         return `${pc.name} spends a level ${level} slot. Left: ${JSON.stringify(current)}`;
+      }),
+  );
+
+  server.registerTool(
+    "use_resource",
+    {
+      description: "Spend a PC's limited-use feature: Channel Divinity, Divine Sense, Ki, Rage, Second Wind... or points from a pool (Lay on Hands: amount = HP). With heal_target, the amount heals that creature (Lay on Hands). Refuses if not enough is left. get_pc lists the resources.",
+      inputSchema: {
+        name: z.string().describe("PC using it"),
+        resource: z.string().describe("e.g. 'Lay on Hands', 'channel_divinity'"),
+        amount: z.number().int().min(1).optional().describe("Uses or points (default 1)"),
+        heal_target: z.string().optional().describe("Creature healed by the amount (Lay on Hands)"),
+      },
+    },
+    async ({ name, resource, amount, heal_target }) =>
+      run(() => engine.useResource(engine.findTarget(name), resource, amount ?? 1, heal_target ? engine.findTarget(heal_target) : undefined).join("\n")),
+  );
+
+  server.registerTool(
+    "arcane_recovery",
+    {
+      description: "Wizard Arcane Recovery (once per day, after a short rest): recover spent slots totalling up to half the wizard level rounded up, none 6th+. slots = {level: count}.",
+      inputSchema: {
+        name: z.string(),
+        slots: z.record(z.string(), z.number().int().min(1)).describe("e.g. {'2': 1} or {'1': 2}"),
+      },
+    },
+    async ({ name, slots }) =>
+      run(() => {
+        const ref = engine.findTarget(name);
+        if (ref.kind !== "pc") throw new Error("Only PCs");
+        return engine.pcs.arcaneRecovery(ref.id, slots).notes.join("\n");
       }),
   );
 }

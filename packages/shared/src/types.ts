@@ -87,6 +87,21 @@ export interface PC {
   wis: number;
   cha: number;
   proficiency_bonus: number;
+  /** Hit die size, e.g. "d10" (from class). */
+  hit_die: string | null;
+  /** Hit dice left; null = all (equal to level). */
+  hit_dice_current: number | null;
+}
+
+/** A limited-use class/race feature that recharges on a rest. */
+export interface PCResource {
+  id: number;
+  pc_id: number;
+  key: string;
+  name: string;
+  max: number;
+  current: number;
+  recharge: "short" | "long";
 }
 
 // ── PC Equipment ─────────────────────────────────────────────────────
@@ -186,6 +201,47 @@ export interface NPCInstance {
   resistances_json: string[] | null;
   immunities_json: string[] | null;
   vulnerabilities_json: string[] | null;
+  /** Parsed stat block (attacks, saves, save-based actions), if known. */
+  stats_json: CombatantStats | null;
+}
+
+export interface MonsterAttack {
+  name: string;
+  to_hit: number;
+  /** Damage with modifier, e.g. "1d6+2" (or a flat "1"). */
+  damage: string;
+  damage_type: string;
+  extra_damage?: { dice: string; type: string }[];
+  melee: boolean;
+  ranged: boolean;
+  reach_ft?: number;
+  range?: [number, number];
+  /** Extra on-hit effect the DM adjudicates (e.g. "DC 12 CON save or ..."). */
+  rider?: string;
+}
+
+/** An action that makes targets save: breath weapons, Frightful Presence... */
+export interface MonsterSaveAction {
+  name: string;
+  dc: number;
+  ability: AbilityName;
+  damage?: string;
+  damage_type?: string;
+  half_on_save: boolean;
+  /** e.g. "5-6" for Recharge 5-6. */
+  recharge?: string;
+  condition?: string;
+}
+
+export interface CombatantStats {
+  source: string;
+  abilities: Record<AbilityName, number>;
+  /** Total saving throw bonus per ability (proficient or plain modifier). */
+  saves: Record<AbilityName, number>;
+  attacks: MonsterAttack[];
+  save_actions: MonsterSaveAction[];
+  multiattack?: string;
+  condition_immunities: string[];
 }
 
 // ── World ────────────────────────────────────────────────────────────

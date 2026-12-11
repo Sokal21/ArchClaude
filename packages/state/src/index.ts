@@ -33,6 +33,13 @@ export { MemoryDAL } from "./dal/memory.js";
 export { EventDAL } from "./dal/events.js";
 export { ActionQueueDAL } from "./dal/action-queue.js";
 export { PCEquipmentDAL } from "./dal/pc-equipment.js";
+export { PCResourceDAL } from "./dal/pc-resources.js";
+export { hitDiceLeft } from "./dal/pcs.js";
+export { HIT_DIE, classResources, resourceKey, type ResourceDef } from "./class-features.js";
+export {
+  parseStatBlock, loadMonsterTemplate, parseDamageList, parseAttack, parseSaveAction, srdCacheDir,
+  type RawStatBlock, type ParsedStatBlock,
+} from "./stat-block.js";
 
 // Rules calculator
 export {

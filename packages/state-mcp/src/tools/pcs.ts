@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CampaignDB } from "@archclaude/state";
-import { PCDAL } from "@archclaude/state";
+import { PCDAL, PCResourceDAL, hitDiceLeft } from "@archclaude/state";
 
 export function registerPCTools(server: McpServer, db: CampaignDB) {
   const dal = new PCDAL(db.db);
+  const resources = new PCResourceDAL(db.db);
 
   server.registerTool(
     "get_pc",
@@ -17,7 +18,11 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
       if (!pc) {
         return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
       }
-      return { content: [{ type: "text", text: JSON.stringify(pc, null, 2) }] };
+      const extra = {
+        hit_dice: `${hitDiceLeft(pc)}/${pc.level}${pc.hit_die ? ` ${pc.hit_die}` : ""}`,
+        resources: resources.list(pc.id).map((r) => `${r.name}: ${r.current}/${r.max} (${r.recharge} rest)`),
+      };
+      return { content: [{ type: "text", text: JSON.stringify({ ...pc, ...extra }, null, 2) }] };
     },
   );
 
@@ -112,27 +117,26 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   server.registerTool(
     "short_rest",
     {
-      description: "Apply short rest to a PC: heal using hit dice.",
+      description: "Short rest for a PC (5e 2014). The player chooses how many hit dice to spend and rolls them; pass the raw rolls. Each heals roll + CON modifier. Restores short-rest resources (Channel Divinity, Ki, Second Wind...) and warlock slots. Empty rolls = rest without spending dice.",
       inputSchema: {
         name: z.string(),
-        hit_dice_healing: z.number().describe("Total HP restored from hit dice rolls"),
+        hit_dice_rolls: z.array(z.number().int().min(1)).describe("The player's raw hit die rolls, e.g. [7, 3]"),
       },
     },
-    async ({ name, hit_dice_healing }) => {
+    async ({ name, hit_dice_rolls }) => {
       const pc = dal.getByName(name);
       if (!pc) return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      let updated;
       try {
-        updated = dal.shortRest(pc.id, hit_dice_healing);
+        const out = dal.shortRest(pc.id, hit_dice_rolls);
+        return {
+          content: [{
+            type: "text",
+            text: [`${name} short rest: +${out.healed} HP → ${out.pc.current_hp}/${out.pc.max_hp}.`, ...out.notes].join("\n"),
+          }],
+        };
       } catch (err) {
         return { content: [{ type: "text", text: `Error: ${(err as Error).message}` }], isError: true };
       }
-      return {
-        content: [{
-          type: "text",
-          text: `${name} short rest: healed ${hit_dice_healing} HP. Now at ${updated.current_hp}/${updated.max_hp}.`,
-        }],
-      };
     },
   );
 

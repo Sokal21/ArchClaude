@@ -60,6 +60,7 @@ Markdown files are owned by the human DM. The system reads them, indexes them in
 > - **0003** `action_queue` (Player UI → Claude)
 > - **0004** ability scores and proficiency bonus on `pcs`; `pc_weapons`, `pc_armor`, `pc_skills`, `pc_save_proficiencies`
 > - **0005** `resistances_json`, `immunities_json`, `vulnerabilities_json` on `npc_instances`
+> - **0006** `hit_die`, `hit_dice_current` on `pcs`; `pc_resources` (limited-use class features, short/long recharge); `stats_json` on `npc_instances` (parsed stat block: attacks, saves, save actions)
 >
 > Migrations run atomically (`BEGIN IMMEDIATE`) at startup of state-mcp and the combat resolver.
 

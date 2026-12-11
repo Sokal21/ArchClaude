@@ -1,6 +1,7 @@
 import type { Database } from "better-sqlite3";
 import type {
   Combat,
+  CombatantStats,
   NPCInstance,
   InitiativeEntry,
   CombatOutcome,
@@ -38,6 +39,7 @@ interface NPCInstanceRow {
   resistances_json: string | null;
   immunities_json: string | null;
   vulnerabilities_json: string | null;
+  stats_json: string | null;
 }
 
 function rowToCombat(row: CombatRow): Combat {
@@ -58,6 +60,7 @@ function rowToInstance(row: NPCInstanceRow): NPCInstance {
     resistances_json: fromJson<string[]>(row.resistances_json),
     immunities_json: fromJson<string[]>(row.immunities_json),
     vulnerabilities_json: fromJson<string[]>(row.vulnerabilities_json),
+    stats_json: fromJson<CombatantStats>(row.stats_json),
   };
 }
 
@@ -195,12 +198,13 @@ export class CombatDAL {
     resistances?: string[];
     immunities?: string[];
     vulnerabilities?: string[];
+    stats?: CombatantStats;
   }): NPCInstance {
     const info = this.db
       .prepare(
         `INSERT INTO npc_instances (combat_id, npc_id, template_key, display_name, max_hp, current_hp, ac,
-         resistances_json, immunities_json, vulnerabilities_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         resistances_json, immunities_json, vulnerabilities_json, stats_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         data.combat_id,
@@ -213,6 +217,7 @@ export class CombatDAL {
         toJson(data.resistances?.map((r) => r.toLowerCase())),
         toJson(data.immunities?.map((r) => r.toLowerCase())),
         toJson(data.vulnerabilities?.map((r) => r.toLowerCase())),
+        toJson(data.stats),
       );
     return this.getInstance(info.lastInsertRowid as number)!;
   }

@@ -14,6 +14,8 @@ resistances: ["fire"]
 immunities: []
 senses: ["darkvision 60 ft"]
 spell_slots: {"1": 4, "2": 2}
+resources:
+  - {name: "Hellish Rebuke", max: 1, recharge: long}
 ---
 
 # Miravel

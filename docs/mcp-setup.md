@@ -65,7 +65,9 @@ Replace:
 | `spend_spell_slot` / `update_spell_slots` | Spell tracking | Combat Director |
 | `get_npc` / `list_npcs` / `create_npc` / `update_npc` | NPC management | Orchestrator |
 | `start_combat` / `end_combat` | Combat lifecycle | Orchestrator |
-| `add_combatant` | Monster management (HP, AC, resistances) | Combat Director |
+| `add_combatant` | Add monsters from a template (SRD or homebrew): stores HP, AC, resistances, attacks, saves, save actions; `count` | Combat Director |
+| `use_resource` / `arcane_recovery` | Class features with uses (Lay on Hands pool, Channel Divinity, Ki...) | Combat Director, Orchestrator |
+| `short_rest` / `long_rest` | Hit dice (player's rolls + CON), resource recharge, warlock slots | Orchestrator |
 | `set_initiative` / `advance_turn` | Turn tracking; advance_turn ticks durations and flags death saves | Combat Director |
 | `get_combat_state` | Full combat snapshot | Combat Director |
 | `get_location` / `list_locations` / `create_location` | World map | Orchestrator |

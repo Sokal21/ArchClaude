@@ -43,7 +43,7 @@ A campaign is a folder of markdown files plus a `campaign.db` the tools generate
 ```
 my-campaign/
 ├── campaign.json
-├── characters/*.md   PCs: frontmatter (max_hp, ac, saves, resistances, spell_slots…) + ability table + skills
+├── characters/*.md   PCs: frontmatter (max_hp, ac, saves, resistances, spell_slots, resources…) + ability table + skills + equipment (weapons)
 ├── npcs/*.md
 ├── locations/*.md
 ├── lore/*.md

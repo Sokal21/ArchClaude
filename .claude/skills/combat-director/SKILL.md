@@ -18,7 +18,7 @@ Name targets exactly as the database has them: PC names, and monsters by their `
 ## Setup
 
 1. `start_combat`
-2. For each monster: `get_stat_block(slug)` (Bestiary), then `add_combatant` with its HP, AC and damage `resistances` / `immunities` / `vulnerabilities`. Keep its attacks and save bonuses at hand: you pass them to the engine.
+2. Add monsters with their template: `add_combatant(display_name: "Goblin", template_key: "goblin", count: 3)` → "Goblin 1..3". The slug comes from `find_monsters`; campaign monsters are `homebrew:<slug>`. The engine loads and stores the stat block (HP, AC, resistances, attacks, save bonuses, breath weapons) and lists what it stored. Without a template (an improvised NPC) pass `max_hp`, `ac` and resistances, and later the attack numbers.
 3. Initiative: ask each player for their d20 (+ their initiative bonus); roll monsters with `roll_dice("1d20+<dex mod>")`. Then `set_initiative`.
 4. If there's a battle map: `create_map`, `place_token` for everyone.
 
@@ -34,8 +34,9 @@ The player declares; you translate it into tools.
 |---|---|
 | Weapon attack | Ask for the d20 → `resolve_attack(attacker_name, weapon_id, d20_roll, target)` (weapon ids: `get_attack_options`). On a hit, ask for the damage dice → `apply_damage(target, dice + weapon bonus, type, critical)`. Sneak Attack / Divine Smite: add to the total, or as `extra` when the type differs (smite = radiant). |
 | Spell attack (Fire Bolt...) | Same as a weapon if it's in their weapons; otherwise ask for the d20 and compare with the spell attack bonus from `get_pc_modifiers` → `apply_damage`. |
-| Spell with a save on monsters (Burning Hands, Hold Person) | `spend_spell_slot` if it uses one → ask for the damage dice → `area_effect(targets with each monster's save_bonus, ability, dc = caster's spell DC, damage_total, damage_type, half_on_save, condition_on_fail)`. The engine rolls the monsters' saves. |
+| Spell with a save on monsters (Burning Hands, Hold Person) | `spend_spell_slot` if it uses one → ask for the damage dice → `area_effect(targets, ability, dc = caster's spell DC, damage_total, damage_type, half_on_save, condition_on_fail, magical: true)`. The engine rolls the monsters' saves with their own bonuses. |
 | Healing | `apply_healing(target, amount)` |
+| Class feature with uses (Channel Divinity, Ki, Rage, Second Wind, Divine Sense) | `use_resource(name, resource)` — refuses if none left. Lay on Hands: `use_resource("Tharivol", "Lay on Hands", amount: 5, heal_target: "Bram")`. `get_pc` lists what each PC has. |
 | Buff/control without a save | `apply_condition(target, "condition:rounds")`; concentration spells: `set_concentration(name, spell)` |
 | Anything creative | Rule on it (ability check? save? DC?), then use the tools above. You decide; the tools only apply. |
 
@@ -46,9 +47,10 @@ Spells and attacks the player resolved in the **Player UI** arrive in the action
 ### A monster's turn
 
 1. Decide what it does (Monster tactics below). Move it on the map if there is one.
-2. Each attack: `monster_attack(attacker, target, attack_name, to_hit, damage, damage_type)` from the stat block. Add `extra_damage` for riders (e.g. poison), `ranged: true` for ranged attacks, `within_5ft: false` for a reach attack from 10 ft, and `advantage`, `disadvantage` or `cover` when the situation calls for it. Multiattack = one call per attack.
-3. Breath weapons, area spells and traps: `area_effect` with `damage_dice` (the engine rolls once), `ability`, `dc`, `half_on_save`. PCs in the area must give you their d20 first: ask, then call it with `d20` for each PC.
-4. Narrate from the output: rolls, hits, damage, who drops.
+2. Each attack: `monster_attack(attacker, target, attack_name)`. That's all for monsters added from a template: bonus, damage, extra damage, melee/ranged and reach come from the stored stat block. Add `within_5ft: false` for a reach attack from 10 ft, and `advantage`, `disadvantage`, `cover` or `magical` when the situation calls for it. Multiattack = one call per attack, as its description says. If the output has an "On hit (you adjudicate)" rider (poison save, grapple...), resolve it with `area_effect` / `apply_condition`.
+3. Breath weapons and other save actions: `area_effect(source: "Drake", action: "Fire Breath", targets)`. The engine fills the DC, ability, damage and half-on-save, and rolls the monsters' saves from their stat blocks. PCs in the area must give you their d20 first: ask, then pass `d20` for each PC. Recharge isn't tracked: at the start of the monster's turn, `roll_dice("1d6", "recharge")` and decide.
+4. Special abilities, legendary actions and reactions aren't automated: read them in `get_stat_block` and apply them with the same tools.
+5. Narrate from the output: rolls, hits, damage, who drops.
 
 ### What the engine tells you to do next
 

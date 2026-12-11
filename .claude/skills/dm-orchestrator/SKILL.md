@@ -111,7 +111,7 @@ On meeting new NPCs:
 
 When combat starts:
 1. Call `start_combat(intensity, difficulty, narrative_context)` — this creates the combat in the database. WITHOUT THIS, nothing else works.
-2. For EACH monster: call `get_stat_block` to get HP/AC, then call `add_combatant(display_name, max_hp, ac, template_key, resistances, immunities, vulnerabilities)` — this creates the monster in the database. WITHOUT THIS, the Player UI cannot see enemies.
+2. For each kind of monster: `add_combatant(display_name, template_key, count)` — e.g. `("Goblin", "goblin", 3)`. The stat block is loaded and stored (HP, AC, resistances, attacks, saves). WITHOUT THIS, the Player UI cannot see enemies.
 3. Ask players for initiative rolls — WAIT for them to roll. Roll monsters' initiative with `roll_dice`.
 4. Call `set_initiative(order)` with the full ordered list — this stores initiative in the database.
 5. Run the combat loop (see below)
@@ -130,7 +130,8 @@ After combat:
 
 ### Downtime mode
 - Long rest: call `long_rest(name)` for each PC — restores HP and spell slots, lowers exhaustion by one, resets death saves and concentration. A PC at 0 HP can't benefit (heal or stabilize them first). Other conditions (curses, etc.) stay until their own rules remove them.
-- Short rest: ask for hit dice rolls, call `short_rest(name, hit_dice_healing)` for each PC
+- Short rest: each player says how many hit dice to spend (`get_pc` shows how many are left) and rolls them; call `short_rest(name, hit_dice_rolls: [..])` with the raw rolls. It adds CON, restores short-rest features (Channel Divinity, Ki...) and warlock slots. A wizard can then use `arcane_recovery(name, slots)` once per day.
+- Long rest also regains half the hit dice and every class feature (Lay on Hands, Divine Sense...).
 - Call `advance_clock(time_of_day)` to reflect rest duration
 
 ## Event logging

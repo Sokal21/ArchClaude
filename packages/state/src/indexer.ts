@@ -26,6 +26,8 @@ import { PCDAL } from "./dal/pcs.js";
 import { MemoryDAL } from "./dal/memory.js";
 import { PCEquipmentDAL } from "./dal/pc-equipment.js";
 import { parsePCSheet, weaponToHit, type ParsedSheet } from "./pc-sheet-parser.js";
+import { HIT_DIE, classResources, parseResourceList, mergeResources } from "./class-features.js";
+import { PCResourceDAL } from "./dal/pc-resources.js";
 import type { MemoryKind, NPCStatus, LocationType, LocationStatus, PC, AbilityName, Saves } from "@archclaude/shared";
 
 interface IndexResult {
@@ -300,7 +302,16 @@ function syncPC(
     immunities_json: sheet.immunities,
     senses_json: sheet.senses,
     spell_slots_json: spellSlots,
+    hit_die: typeof fm.hit_die === "string" ? fm.hit_die : HIT_DIE[String(fm.class ?? "").toLowerCase()] ?? pc.hit_die ?? undefined,
+    // Keep spent hit dice across reindexes, clamped to the (maybe new) level.
+    hit_dice_current: pc.hit_dice_current == null ? undefined : Math.min(pc.hit_dice_current, (fm.level as number) ?? 1),
   });
+
+  const abilities = { ...pickAbilities(pc), ...sheet.abilities };
+  new PCResourceDAL(campaignDb.db).sync(
+    pc.id,
+    mergeResources(classResources(fm.class as string | null, (fm.level as number) ?? 1, abilities), parseResourceList(fm.resources)),
+  );
 
   const equip = new PCEquipmentDAL(campaignDb.db);
   // The sheet is the source of truth: when it lists saves/skills/weapons,
