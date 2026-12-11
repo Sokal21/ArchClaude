@@ -197,6 +197,7 @@ async function main() {
   const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".woff2": "font/woff2",
+    ".webp": "image/webp",
   };
   const readBody = (req: import("node:http").IncomingMessage) =>
     new Promise<Record<string, unknown>>((res) => {
@@ -263,7 +264,7 @@ async function main() {
       const base = fromTheme ? themeDir : publicDir;
       const rel = fromTheme ? path.slice("/theme".length) : path === "/" ? "/index.html" : path;
       const file = resolve(base, "." + decodeURIComponent(rel));
-      if (!file.startsWith(base + sep) || !existsSync(file) || (fromTheme && !/\.(css|woff2)$/.test(file))) {
+      if (!file.startsWith(base + sep) || !existsSync(file) || (fromTheme && !/\.(css|woff2|webp)$/.test(file))) {
         res.writeHead(404).end("Not found");
         return;
       }

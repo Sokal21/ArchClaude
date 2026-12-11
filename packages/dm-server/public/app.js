@@ -14,10 +14,34 @@ function add(el) {
   if (stick) feed.scrollTop = feed.scrollHeight;
   return el;
 }
+const WHO = {
+  claude: { name: "ArchClaude", card: "k-parchment", medal: "" },
+  dm: { name: "Vos", card: "k-silver", medal: "you" },
+  auto: { name: "Los jugadores", card: "k-silver", medal: "you" },
+};
+
+/** A card (Claude, the DM, the players) or a plain line (log, error). Text goes in el._body. */
 function bubble(cls, text) {
+  document.getElementById("empty")?.remove();
   const el = document.createElement("div");
-  el.className = `msg ${cls}`;
-  el.textContent = text;
+  const kind = cls.split(" ")[0];
+  const who = WHO[kind];
+  el.className = `msg ${cls}${who ? ` ${who.card}` : ""}`;
+  if (who) {
+    const head = document.createElement("div");
+    head.className = "who";
+    head.innerHTML = `<span class="k-medallion ${who.medal}"></span><strong></strong><time></time>`;
+    head.querySelector("strong").textContent = who.name;
+    head.querySelector("time").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const body = document.createElement("div");
+    body.className = "body";
+    body.textContent = text;
+    el.append(head, body);
+    el._body = body;
+  } else {
+    el.textContent = text;
+    el._body = el;
+  }
   return add(el);
 }
 
@@ -46,12 +70,12 @@ function onEvent(e) {
       break;
     case "delta":
       if (!live) live = bubble("claude live", "");
-      live.textContent += e.text;
+      live._body.textContent += e.text;
       if (atBottom()) feed.scrollTop = feed.scrollHeight;
       break;
     case "text":
       if (live) {
-        live.textContent = e.text;
+        live._body.textContent = e.text;
         live.classList.remove("live");
         live = null;
       } else {
@@ -60,21 +84,34 @@ function onEvent(e) {
       break;
     case "tool": {
       if (live) { live.classList.remove("live"); live = null; }
-      const el = document.createElement("div");
-      el.className = "tool";
-      el.innerHTML = `<b></b> <span></span><div class="detail"></div>`;
-      el.querySelector("b").textContent = toolName(e.name);
-      el.querySelector("span").textContent = toolSummary(e.name, e.input);
-      el.querySelector(".detail").textContent = JSON.stringify(e.input, null, 2);
-      el.addEventListener("click", () => el.classList.toggle("open"));
-      toolEls.push(add(el));
+      // Consecutive tool calls share one row of chips
+      let row = feed.lastElementChild;
+      if (!row || !row.classList.contains("tools")) {
+        row = document.createElement("div");
+        row.className = "tools";
+        add(row);
+      }
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.innerHTML = "<span></span><i></i>";
+      chip.querySelector("span").textContent = toolName(e.name);
+      chip.querySelector("i").textContent = toolSummary(e.name, e.input);
+      const detail = document.createElement("div");
+      detail.className = "tool-detail hidden";
+      detail.textContent = JSON.stringify(e.input, null, 2);
+      chip.addEventListener("click", () => detail.classList.toggle("hidden"));
+      row.append(chip, detail);
+      chip._detail = detail;
+      toolEls.push(chip);
+      if (atBottom()) feed.scrollTop = feed.scrollHeight;
       break;
     }
     case "tool_result": {
       const el = toolEls.shift();
       if (el) {
         el.classList.add(e.ok ? "ok" : "fail");
-        if (e.preview) el.querySelector(".detail").textContent += `\n\n→ ${e.preview}`;
+        if (e.preview) el._detail.textContent += `\n\n→ ${e.preview}`;
       }
       break;
     }
@@ -103,18 +140,18 @@ function onEvent(e) {
 
 function renderState(s) {
   const status = document.getElementById("status");
-  status.textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
-  status.className = `pill ${s.busy ? "busy candle" : "idle"}`;
+  document.getElementById("status-text").textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
+  status.className = `k-pill status ${s.busy ? "busy" : "idle"}`;
   document.getElementById("auto").checked = s.auto;
   document.getElementById("stop").disabled = !s.busy;
-  document.getElementById("cost").textContent = s.cost_usd ? `uso estimado ≈ US$ ${s.cost_usd.toFixed(2)} (con tu plan no se cobra aparte)` : "";
+  document.getElementById("cost").textContent = s.cost_usd ? `uso ≈ US$ ${s.cost_usd.toFixed(2)}` : "";
   document.getElementById("session-info").textContent =
     `Campaña: ${s.campaign_dir.split("/").slice(-2).join("/")} · modelo: ${s.model}`;
   const list = document.getElementById("pending");
   document.getElementById("pending-count").textContent = s.pending.length;
   list.innerHTML = "";
   if (!s.pending.length) {
-    list.innerHTML = '<li class="muted">Nada pendiente</li>';
+    list.innerHTML = '<li class="none">Nada pendiente</li>';
     return;
   }
   for (const a of s.pending) {
@@ -173,7 +210,7 @@ function connect() {
   es.addEventListener("state", (m) => renderState(JSON.parse(m.data)));
   es.onerror = () => {
     es.close();
-    document.getElementById("status").textContent = "Sin conexión con el servidor del DM…";
+    document.getElementById("status-text").textContent = "Sin conexión con el servidor del DM…";
     setTimeout(() => { feed.innerHTML = ""; connect(); }, 2000);
   };
 }

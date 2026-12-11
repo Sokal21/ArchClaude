@@ -28,6 +28,7 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
+  ".webp": "image/webp",
 };
 
 /** Shared medieval theme (CSS + fonts), served at /theme/ by every UI. */
@@ -93,7 +94,7 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
     let file = fromTheme
       ? resolveRequestPath(THEME_DIR, req.url.replace(/^\/theme/, ""))
       : resolveRequestPath(root, req.url);
-    if (fromTheme && file && !/\.(css|woff2)$/.test(file)) file = null;
+    if (fromTheme && file && !/\.(css|woff2|webp)$/.test(file)) file = null;
     if (!file) {
       res.writeHead(404).end("Not found");
       return;
@@ -111,7 +112,7 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
       const body = await readFile(file);
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[extname(file)] ?? "application/octet-stream",
-        "Cache-Control": extname(file) === ".woff2" ? "public, max-age=604800" : "no-cache",
+        "Cache-Control": [".woff2", ".webp"].includes(extname(file)) ? "public, max-age=604800" : "no-cache",
       });
       res.end(req.method === "HEAD" ? undefined : body);
     } catch {

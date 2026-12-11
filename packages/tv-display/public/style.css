@@ -17,12 +17,9 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
 #beam {
   min-height: 1.4rem;
   padding: 0 1.2rem;
-  background:
-    linear-gradient(rgba(0, 0, 0, .25), transparent 35%),
-    var(--tex-wood),
-    linear-gradient(#3a2b1d, #221910);
-  border-bottom: 3px solid #0d0a07;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .55);
+  background: linear-gradient(rgba(12, 9, 6, .95), rgba(28, 21, 16, .9));
+  border-bottom: 1px solid rgba(184, 145, 58, .55);
+  box-shadow: 0 1px 0 #000, 0 8px 22px rgba(0, 0, 0, .55);
   position: relative;
   z-index: 2;
 }
@@ -50,7 +47,7 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
   transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), padding .5s;
 }
 .banner.foe { --cloth: var(--rubric-dark); }
-.banner .who { font-family: var(--font-black); font-weight: 600; font-size: 1.05rem; line-height: 1.1; display: block; }
+.banner .who { font-weight: 600; font-size: 1rem; line-height: 1.15; display: block; }
 .banner .roll { font-size: .72rem; opacity: .8; font-variant-numeric: lining-nums; }
 .banner.active {
   color: var(--ink);
@@ -60,7 +57,7 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
   padding-bottom: 1.6rem;
   transform: translateY(2px);
 }
-.banner.active .who { font-weight: 800; }
+.banner.active .who { font-weight: 700; }
 .banner.out { opacity: .35; }
 
 /* ── Main: war table + folio ── */
@@ -77,29 +74,22 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
 
 #map-container { display: flex; align-items: center; justify-content: center; min-height: 0; }
 .map-frame {
-  padding: .55rem;
-  border: 1px solid #0d0a07;
-  box-shadow: 0 0 0 4px #3a2b1d, 0 0 0 5px var(--gold), 0 14px 40px rgba(0, 0, 0, .7);
+  border-width: 40px;
+  border-image-width: 40px;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, .6));
   display: flex;
 }
 #map-canvas { display: block; }
 
-/* The folio: a page with a ruled margin */
+/* The folio: the kit's parchment card, large corners for a TV */
 #folio {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-slip);
-  box-shadow: var(--shadow-paper), 0 0 0 1px rgba(0, 0, 0, .5);
-  padding: 1.1rem 1.4rem 0 1.6rem;
-  position: relative;
-}
-#folio::before {
-  /* the scribe's margin line */
-  content: "";
-  position: absolute;
-  top: 0; bottom: 0; left: .8rem;
-  border-left: 1px solid rgba(168, 50, 31, .35);
+  border-width: 36px;
+  border-image-width: 36px;
+  padding: .2rem .5rem 0 .6rem;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, .6));
 }
 #dm-thinking { color: var(--ink-soft); font-size: .9rem; margin-bottom: .4rem; }
 
@@ -156,12 +146,12 @@ body { height: 100vh; overflow: hidden; font-family: var(--font-text); }
 #party-list { list-style: none; display: flex; gap: 1.1rem; overflow-x: auto; scrollbar-width: none; }
 .companion {
   flex: 0 0 auto;
-  min-width: 9.5rem;
-  padding: .45rem .75rem .55rem;
-  border-radius: var(--radius-slip);
-  box-shadow: var(--shadow-paper);
+  min-width: 10rem;
+  padding: 0 .2rem;
+  border-width: 18px;
+  border-image-width: 18px;
 }
-.companion .name { font-family: var(--font-black); font-weight: 700; font-size: 1.15rem; line-height: 1; }
+.companion .name { font-weight: 600; font-size: 1.1rem; line-height: 1.1; }
 .companion .hp { font-size: .78rem; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; margin-top: .2rem; }
 .companion .vitae { margin-top: .3rem; }
 .companion .conditions { font-size: .7rem; color: var(--rubric); font-style: italic; margin-top: .15rem; }

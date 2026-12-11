@@ -15,41 +15,41 @@
 
   <div id="app">
     <header id="masthead">
-      <h1 class="blackletter">ArchClaude</h1>
+      <h1><span class="k-medallion" aria-hidden="true"></span>ArchClaude</h1>
       <div id="turn-indicator" class="hidden">Your turn</div>
     </header>
 
     <div id="main-layout">
       <div id="left-panel">
         <section id="sec-character">
-          <h2>Your character</h2>
+          <h2>Your character</h2><div class="k-divider" aria-hidden="true"></div>
           <div id="pc-selector"></div>
         </section>
 
         <section id="sec-initiative">
-          <h2>Initiative</h2>
+          <h2>Initiative</h2><div class="k-divider" aria-hidden="true"></div>
           <div id="initiative-order"><p class="empty">No fight yet.</p></div>
         </section>
 
         <section id="sec-foes">
-          <h2>Foes</h2>
+          <h2>Foes</h2><div class="k-divider" aria-hidden="true"></div>
           <div id="enemy-list"><p class="empty">No foes in sight.</p></div>
         </section>
       </div>
 
       <div id="center-panel">
-        <div id="action-result" class="slip vellum hidden" role="status"></div>
+        <div id="action-result" class="k-parchment hidden" role="status"></div>
 
         <nav id="action-tabs" aria-label="Actions">
-          <button class="tab active" data-tab="attack">Attack</button>
-          <button class="tab" data-tab="spell">Spell</button>
-          <button class="tab" data-tab="save">Save</button>
-          <button class="tab" data-tab="check">Check</button>
-          <button class="tab" data-tab="creative">Free action</button>
-          <button class="tab" data-tab="say">Say</button>
+          <button class="tab k-btn active" data-tab="attack">Attack</button>
+          <button class="tab k-btn" data-tab="spell">Spell</button>
+          <button class="tab k-btn" data-tab="save">Save</button>
+          <button class="tab k-btn" data-tab="check">Check</button>
+          <button class="tab k-btn" data-tab="creative">Free action</button>
+          <button class="tab k-btn" data-tab="say">Say</button>
         </nav>
 
-        <div id="page" class="vellum">
+        <div id="page" class="k-parchment">
           <!-- Attack -->
           <div id="panel-attack" class="action-panel active">
             <label class="stack">Weapon<select id="attack-weapon"><option value="">Choose a weapon</option></select></label>
@@ -82,7 +82,7 @@
                 <option value="three_quarters">Three-quarters (+5 AC)</option>
               </select>
             </div>
-            <button class="submit-btn" onclick="submitAttack()">Attack</button>
+            <button class="submit-btn k-btn primary" onclick="submitAttack()">Attack</button>
 
             <!-- Damage (after a hit) -->
             <div id="damage-phase" class="hidden">
@@ -91,7 +91,7 @@
                 <label for="damage-roll-input">Damage dice</label>
                 <input type="number" id="damage-roll-input" inputmode="numeric" placeholder="Total of the dice">
               </div>
-              <button class="submit-btn" onclick="submitDamage()">Deal damage</button>
+              <button class="submit-btn k-btn primary" onclick="submitDamage()">Deal damage</button>
             </div>
           </div>
 
@@ -133,7 +133,7 @@
               <label for="spell-effect">Effect dice</label>
               <input type="number" id="spell-effect" inputmode="numeric" placeholder="Damage or healing total">
             </div>
-            <button class="submit-btn" onclick="submitSpell()">Cast</button>
+            <button class="submit-btn k-btn primary" onclick="submitSpell()">Cast</button>
           </div>
 
           <!-- Save -->
@@ -172,7 +172,7 @@
               <label for="save-bonus">Bonus</label>
               <input type="number" id="save-bonus" inputmode="numeric" placeholder="Bless d4, aura… (optional)">
             </div>
-            <button class="submit-btn" onclick="submitSave()">Roll the save</button>
+            <button class="submit-btn k-btn primary" onclick="submitSave()">Roll the save</button>
           </div>
 
           <!-- Check -->
@@ -198,7 +198,7 @@
               <label for="check-bonus">Bonus</label>
               <input type="number" id="check-bonus" inputmode="numeric" placeholder="Guidance d4… (optional)">
             </div>
-            <button class="submit-btn" onclick="submitCheck()">Roll the check</button>
+            <button class="submit-btn k-btn primary" onclick="submitCheck()">Roll the check</button>
           </div>
 
           <!-- Free action -->
@@ -207,7 +207,7 @@
               <textarea id="free-action-text" placeholder="What do you do? “I grab the chandelier and swing across the hall.”"></textarea>
               <button class="mic-btn" onclick="voiceInput('free-action-text')" title="Dictate" aria-label="Dictate"><svg width="22" height="22"><use href="#i-mic"/></svg></button>
             </div>
-            <button class="submit-btn" onclick="submitFreeAction()">Tell the DM</button>
+            <button class="submit-btn k-btn primary" onclick="submitFreeAction()">Tell the DM</button>
           </div>
 
           <!-- Say -->
@@ -216,12 +216,12 @@
               <textarea id="say-text" placeholder="Speak in character…"></textarea>
               <button class="mic-btn" onclick="voiceInput('say-text')" title="Dictate" aria-label="Dictate"><svg width="22" height="22"><use href="#i-mic"/></svg></button>
             </div>
-            <button class="submit-btn" onclick="submitSay()">Say it</button>
+            <button class="submit-btn k-btn primary" onclick="submitSay()">Say it</button>
           </div>
         </div>
 
         <div id="voice-command-section">
-          <button class="voice-cmd-btn" onclick="voiceCommand()" id="voice-cmd-btn">
+          <button class="voice-cmd-btn k-btn lapis" onclick="voiceCommand()" id="voice-cmd-btn">
             <svg width="20" height="20" aria-hidden="true"><use href="#i-mic"/></svg> Speak your action
           </button>
           <div id="voice-transcript" class="hidden"></div>
@@ -235,15 +235,15 @@
 
       <div id="right-panel">
         <section id="sec-tale">
-          <h2>The tale</h2>
-          <div id="tale" class="slip vellum">
+          <h2>The tale</h2><div class="k-divider" aria-hidden="true"></div>
+          <div id="tale" class="k-parchment">
             <div id="dm-thinking" class="candle hidden">The DM is weighing the next move…</div>
             <p id="narration-text" class="empty">The story begins when the DM speaks.</p>
           </div>
         </section>
 
         <section id="sec-party">
-          <h2>The company</h2>
+          <h2>The company</h2><div class="k-divider" aria-hidden="true"></div>
           <div id="party-list"></div>
         </section>
       </div>

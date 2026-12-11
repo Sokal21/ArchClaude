@@ -363,7 +363,7 @@ function renderCombatState() {
   pcSelector.innerHTML = "";
   for (const pc of combatState.pcs ?? []) {
     const btn = document.createElement("button");
-    btn.className = "pc-select-btn" + (selectedPc?.name === pc.name ? " active" : "");
+    btn.className = "pc-select-btn k-btn" + (selectedPc?.name === pc.name ? " active" : "");
     btn.dataset.name = pc.name;
     btn.setAttribute("aria-pressed", selectedPc?.name === pc.name ? "true" : "false");
     btn.innerHTML = `<strong>${esc(pc.name)}</strong><span>${esc(pc.class)} ${esc(pc.level)} · ${esc(pc.hp)}/${esc(pc.max_hp)} hp</span>`;

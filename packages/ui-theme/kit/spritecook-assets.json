@@ -1,0 +1,156 @@
+{
+  "source": "SpriteCook UI kit 613f8c34-93b1-4c50-b504-4352ab596acb (concept 82b6cd2f-2dd8-4714-994e-2f8eda058470, sheet 6cb25994-2f3b-43f0-9004-aa77675210d9)",
+  "note": "nine_slice is [top, right, bottom, left] in source pixels, as CSS border-image-slice takes them",
+  "assets": [
+    {
+      "label": "header_bar_frame",
+      "asset_id": "b0b4f818-e121-4ff1-86d4-e350d7d8d575",
+      "file": "header_bar_frame.webp",
+      "sha12": "534f395f31ad",
+      "nine_slice": [
+        60,
+        110,
+        60,
+        110
+      ]
+    },
+    {
+      "label": "dark_panel_frame",
+      "asset_id": "fd9bcf8d-cb78-4f9b-b621-1a0a40b80d5f",
+      "file": "dark_panel_frame.webp",
+      "sha12": "8e2e7ce8ab47",
+      "nine_slice": [
+        110,
+        110,
+        110,
+        110
+      ]
+    },
+    {
+      "label": "tall_dark_panel_frame",
+      "asset_id": "bca62321-3e02-40f6-8101-3deb6d493ac4",
+      "file": "tall_dark_panel_frame.webp",
+      "sha12": "0e437c416309",
+      "nine_slice": [
+        110,
+        110,
+        110,
+        110
+      ]
+    },
+    {
+      "label": "parchment_card",
+      "asset_id": "c0f008de-a75a-4a1a-9c90-0459baae1e89",
+      "file": "parchment_card.webp",
+      "sha12": "54bf213320bb",
+      "nine_slice": [
+        75,
+        75,
+        75,
+        75
+      ]
+    },
+    {
+      "label": "silver_card",
+      "asset_id": "9c3215e0-c51c-4e68-8b85-cb4e6439bfad",
+      "file": "silver_card.webp",
+      "sha12": "ee8011cd138e",
+      "nine_slice": [
+        75,
+        75,
+        75,
+        75
+      ]
+    },
+    {
+      "label": "button_primary_red",
+      "asset_id": "87219720-20c7-485c-b2dc-4952fdc0db82",
+      "file": "button_primary_red.webp",
+      "sha12": "1d1bb7232302",
+      "nine_slice": [
+        60,
+        72,
+        60,
+        72
+      ]
+    },
+    {
+      "label": "button_secondary_bronze",
+      "asset_id": "8b5e2475-1af0-4d38-b3a1-01535401f4ec",
+      "file": "button_secondary_bronze.webp",
+      "sha12": "97bc5b91f960",
+      "nine_slice": [
+        56,
+        62,
+        56,
+        62
+      ]
+    },
+    {
+      "label": "button_tertiary_lapis",
+      "asset_id": "9d4cde19-d234-419e-9737-a7e402be5520",
+      "file": "button_tertiary_lapis.webp",
+      "sha12": "71a8954f59cd",
+      "nine_slice": [
+        56,
+        62,
+        56,
+        62
+      ]
+    },
+    {
+      "label": "parchment_input",
+      "asset_id": "254452fc-0cdc-4e41-9825-39d1894e9fd6",
+      "file": "parchment_input.webp",
+      "sha12": "28875fdc2eae",
+      "nine_slice": [
+        62,
+        90,
+        62,
+        90
+      ]
+    },
+    {
+      "label": "status_pill",
+      "asset_id": "79220f1e-8acf-477c-8ab3-82a423b8502d",
+      "file": "status_pill.webp",
+      "sha12": "bdc5ba464c79",
+      "nine_slice": [
+        50,
+        56,
+        50,
+        56
+      ]
+    },
+    {
+      "label": "pill_with_dot",
+      "asset_id": "5bb8a2c6-d253-4122-96fa-715271beccc5",
+      "file": "pill_with_dot.webp",
+      "sha12": "e66ac358e1bf"
+    },
+    {
+      "label": "round_badge",
+      "asset_id": "2d34b1ac-9bfd-4cf7-bc72-9ae2c8cda18e",
+      "file": "round_badge.webp",
+      "sha12": "1854f1d521b3"
+    },
+    {
+      "label": "compass_medallion",
+      "asset_id": "20e55590-5464-4f4b-91c9-f673df2c12e8",
+      "file": "compass_medallion.webp",
+      "sha12": "a747e36f645d"
+    },
+    {
+      "label": "profile_medallion",
+      "asset_id": "303a0b2f-6010-4381-8ab7-df664d2a6e9e",
+      "file": "profile_medallion.webp",
+      "sha12": "64b9dcb97373"
+    },
+    {
+      "label": "ornate_divider",
+      "asset_id": "f54b83c4-db4c-4d6a-abd7-07654447dc9a",
+      "file": "ornate_divider.webp",
+      "sha12": "dc971a12416b"
+    }
+  ]
+}

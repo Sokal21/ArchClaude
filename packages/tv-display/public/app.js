@@ -219,7 +219,7 @@ function renderPartyStatus(pcs) {
     const state = pct > 50 ? "" : pct > 25 ? " wounded" : " dying";
     const fallen = pc.hp <= 0;
     const li = document.createElement("li");
-    li.className = `companion vellum${fallen ? " fallen" : ""}`;
+    li.className = `companion k-parchment${fallen ? " fallen" : ""}`;
     li.innerHTML = `
       <div class="name">${esc(pc.name)}</div>
       <div class="vitae${state}"><span style="width:${pct}%"></span></div>
@@ -337,7 +337,7 @@ function render() {
 
     const label = token.label.length > 3 ? token.label.slice(0, 2) : token.label;
     ctx.fillStyle = "#f3e7c9";
-    ctx.font = `700 ${Math.max(12, r * .8)}px "Grenze Gotisch", serif`;
+    ctx.font = `700 ${Math.max(12, r * .8)}px "Alegreya", Georgia, serif`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, cx, cy + 1);
 

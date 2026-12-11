@@ -85,7 +85,8 @@
   --candle-dim: #a8957a;
 
   /* Type */
-  --font-black: "Grenze Gotisch", "UnifrakturMaguntia", "Times New Roman", serif;
+  /* Titles in the roman serif, like the concept; blackletter read as dated */
+  --font-black: "Alegreya", "Iowan Old Style", Georgia, serif;
   --font-text: "Alegreya", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 
   /* A 1.25 scale from a 17px body */
@@ -102,6 +103,7 @@
 
   /* Textures, drawn here so nothing has to be downloaded */
   --tex-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .12 0 0 0 0 .07 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tex-leather: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .03 0 0 0 0 .02 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23l)'/%3E%3C/svg%3E");
   --tex-wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .09' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .38 0 0 0 0 .22 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='600' height='300' filter='url(%23w)'/%3E%3C/svg%3E");
 }
 
@@ -117,14 +119,81 @@
     radial-gradient(40% 30% at 85% 10%, rgba(140, 100, 45, .12), transparent 70%);
 }
 
-/* Oak: the table under everything */
+/* The table under everything: dark tooled leather, lit from above, vignetted */
 .oak {
   color: var(--candle);
-  background-color: var(--oak);
+  background-color: #1c1510;
   background-image:
-    var(--tex-wood),
-    radial-gradient(70% 60% at 50% 0%, rgba(227, 160, 70, .10), transparent 70%);
+    var(--tex-leather),
+    radial-gradient(90% 70% at 50% 20%, #3a2a1c 0%, #231a12 55%, #120d09 100%);
+  background-attachment: fixed;
 }
+
+/* ── SpriteCook kit (packages/ui-theme/kit): 9-slice frames, buttons, fields ──
+ * Slices are in source pixels (kit/spritecook-assets.json); border-width sets
+ * how big the protected corners are drawn. `fill` paints the centre too. */
+.k-frame {
+  border-style: solid;
+  border-width: 34px;
+  border-image: url("kit/dark_panel_frame.webp") 110 fill / 34px stretch;
+}
+.k-frame-tall { border-style: solid; border-width: 34px; border-image: url("kit/tall_dark_panel_frame.webp") 110 fill / 34px stretch; }
+.k-bar { border-style: solid; border-width: 16px 30px; border-image: url("kit/header_bar_frame.webp") 60 110 fill / 16px 30px stretch; }
+.k-parchment {
+  color: var(--ink);
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("kit/parchment_card.webp") 75 fill / 22px stretch;
+}
+.k-silver { color: #1f2a3d; border-style: solid; border-width: 22px; border-image: url("kit/silver_card.webp") 75 fill / 22px stretch; }
+.k-input {
+  color: var(--ink);
+  border-style: solid;
+  border-width: 16px 22px;
+  border-image: url("kit/parchment_input.webp") 62 90 fill / 16px 22px stretch;
+  background: none;
+}
+.k-pill { border-style: solid; border-width: 12px 16px; border-image: url("kit/status_pill.webp") 50 56 fill / 12px 16px stretch; }
+.k-divider { height: 18px; background: url("kit/ornate_divider.webp") center / 100% 100% no-repeat; border: 0; }
+.k-medallion { width: 44px; height: 44px; flex: 0 0 auto; background: url("kit/compass_medallion.webp") center / contain no-repeat; }
+.k-medallion.you { background-image: url("kit/profile_medallion.webp"); }
+.k-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  font: 700 .8rem/1 var(--font-text);
+  color: var(--candle);
+  background: url("kit/round_badge.webp") center / 100% 100% no-repeat;
+}
+
+/* Kit buttons: labels sit inside the engraved plate */
+.k-btn {
+  --plate: url("kit/button_secondary_bronze.webp");
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  min-height: 46px;
+  padding: 0 4px;
+  font-family: var(--font-text);
+  font-weight: 600;
+  font-size: var(--t-md);
+  color: var(--candle);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .8);
+  background: none;
+  border-style: solid;
+  border-width: 14px 18px;
+  border-image: var(--plate) 56 62 fill / 14px 18px stretch;
+  cursor: pointer;
+  transition: filter .15s ease, transform .1s ease;
+}
+.k-btn:hover { filter: brightness(1.15) saturate(1.05); }
+.k-btn:active { transform: translateY(1px); filter: brightness(.95); }
+.k-btn:disabled { filter: grayscale(.7) brightness(.7); cursor: default; }
+.k-btn.primary { --plate: url("kit/button_primary_red.webp"); border-image: var(--plate) 60 72 fill / 15px 20px stretch; border-width: 15px 20px; color: #fbeed4; font-size: var(--t-lg); }
+.k-btn.lapis { --plate: url("kit/button_tertiary_lapis.webp"); color: #e4ebf8; }
 
 /* ── Type ── */
 .blackletter {
