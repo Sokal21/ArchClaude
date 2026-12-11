@@ -25,8 +25,8 @@ import { SessionDAL } from "./dal/sessions.js";
 import { PCDAL } from "./dal/pcs.js";
 import { MemoryDAL } from "./dal/memory.js";
 import { PCEquipmentDAL } from "./dal/pc-equipment.js";
-import { parsePCSheet } from "./pc-sheet-parser.js";
-import type { MemoryKind, NPCStatus, LocationType, LocationStatus } from "@archclaude/shared";
+import { parsePCSheet, weaponToHit, type ParsedSheet } from "./pc-sheet-parser.js";
+import type { MemoryKind, NPCStatus, LocationType, LocationStatus, PC, AbilityName, Saves } from "@archclaude/shared";
 
 interface IndexResult {
   files_processed: number;
@@ -295,7 +295,7 @@ function syncPC(
     dossier_file: relPath,
     proficiency_bonus: sheet.proficiency_bonus,
     ...sheet.abilities,
-    saves_json: sheet.saves,
+    saves_json: computedSaves(sheet, { ...pickAbilities(pc), ...sheet.abilities }) ?? sheet.saves,
     resistances_json: sheet.resistances,
     immunities_json: sheet.immunities,
     senses_json: sheet.senses,
@@ -303,6 +303,54 @@ function syncPC(
   });
 
   const equip = new PCEquipmentDAL(campaignDb.db);
-  for (const ab of sheet.save_proficiencies) equip.addSaveProficiency(pc.id, ab);
-  for (const s of sheet.skills) equip.addSkill(pc.id, s.skill, s.ability, s.proficient);
+  // The sheet is the source of truth: when it lists saves/skills/weapons,
+  // anything not on it is removed (stale proficiencies gave wrong bonuses).
+  if (sheet.save_proficiencies.length) equip.replaceSaveProficiencies(pc.id, sheet.save_proficiencies);
+  if (sheet.skills.length) equip.replaceSkills(pc.id, sheet.skills);
+  if (sheet.weapons.length) syncWeapons(equip, pc.id, sheet, { ...pickAbilities(pc), ...sheet.abilities });
+}
+
+/** Save bonuses from abilities + proficiency, so get_pc agrees with resolve_save even if the sheet's numbers are off. */
+function computedSaves(sheet: ParsedSheet, abilities: Record<AbilityName, number>): Saves | undefined {
+  if (!sheet.abilities || !sheet.save_proficiencies.length) return undefined;
+  const saves: Saves = {};
+  for (const a of sheet.save_proficiencies) saves[a] = Math.floor((abilities[a] - 10) / 2) + sheet.proficiency_bonus;
+  return saves;
+}
+
+function pickAbilities(pc: PC): Record<AbilityName, number> {
+  return { str: pc.str, dex: pc.dex, con: pc.con, int: pc.int, wis: pc.wis, cha: pc.cha };
+}
+
+/**
+ * Upserts the sheet's weapons by name (ids stay stable across reindexes) and
+ * removes weapons that are no longer on the sheet. Spell attacks added with
+ * equip_weapon (property "cantrip" or "spell") are kept.
+ */
+function syncWeapons(equip: PCEquipmentDAL, pcId: number, sheet: ParsedSheet, abilities: Record<AbilityName, number>): void {
+  const existing = equip.listWeapons(pcId);
+  const keep = new Set<number>();
+  for (const w of sheet.weapons) {
+    const data = {
+      to_hit: weaponToHit(w, abilities, sheet.proficiency_bonus),
+      damage_dice: w.damage_dice,
+      damage_bonus: w.damage_bonus,
+      damage_type: w.damage_type,
+      properties: w.properties,
+      range_normal: w.range_normal,
+      range_long: w.range_long,
+      is_magic: w.magic_bonus > 0,
+    };
+    const match = existing.find((e) => e.name.toLowerCase() === w.name.toLowerCase());
+    if (match) {
+      equip.updateWeapon(match.id, data);
+      keep.add(match.id);
+    } else {
+      keep.add(equip.addWeapon({ pc_id: pcId, name: w.name, ...data }).id);
+    }
+  }
+  for (const e of existing) {
+    const isSpell = (e.properties ?? []).some((p) => p === "cantrip" || p === "spell");
+    if (!keep.has(e.id) && !isSpell) equip.removeWeapon(e.id);
+  }
 }

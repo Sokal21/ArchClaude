@@ -71,7 +71,7 @@ Markdown files are owned by the human DM. The system reads them, indexes them in
 CREATE TABLE campaign (
     id              INTEGER PRIMARY KEY CHECK (id = 1),
     name            TEXT    NOT NULL,
-    system          TEXT    NOT NULL DEFAULT '5e-2024',
+    system          TEXT    NOT NULL DEFAULT '5e-2024'  -- campaign.json "system" is what counts; the engine implements 5e 2014,
     schema_version  INTEGER NOT NULL DEFAULT 1,
     created_at      TEXT    NOT NULL
 );

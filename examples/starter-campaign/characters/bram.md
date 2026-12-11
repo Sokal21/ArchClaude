@@ -9,7 +9,7 @@ max_hp: 24
 ac: 14
 initiative_bonus: 3
 speed_walk: 30
-saves: ["DEX +5", "INT +3"]
+saves: ["DEX +5", "INT +2"]
 resistances: []
 immunities: []
 ---

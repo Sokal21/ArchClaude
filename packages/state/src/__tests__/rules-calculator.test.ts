@@ -48,10 +48,11 @@ describe("resolveAttack", () => {
     expect(attack({ target_conditions: ["unconscious"], within_5ft: false }).critical).toBe(false);
   });
 
-  it("applies exhaustion to the attack roll", () => {
-    const r = attack({ attacker_conditions: ["exhaustion-2"] });
-    expect(r.modifier).toBe(1);
-    expect(r.total).toBe(11);
+  it("exhaustion 3+ gives disadvantage on attacks (2014), not before", () => {
+    expect(attack({ attacker_conditions: ["exhaustion-2"] }).disadvantage).toBe(false);
+    const r = attack({ attacker_conditions: ["exhaustion-3"], second_d20_roll: 4 });
+    expect(r.disadvantage).toBe(true);
+    expect(r.roll).toBe(4);
   });
 });
 
@@ -109,5 +110,44 @@ describe("exhaustionLevel", () => {
     expect(exhaustionLevel(["exhaustion"])).toBe(1);
     expect(exhaustionLevel(["exhaustion-3", "prone"])).toBe(3);
     expect(exhaustionLevel(["exhaustion_9"])).toBe(6);
+  });
+});
+
+describe("rules review fixes", () => {
+  it("cover adds to AC; full cover can't be hit even on a 20", () => {
+    expect(attack({ d20_roll: 9, cover: "half" }).hit).toBe(false); // 14 vs 17
+    expect(attack({ d20_roll: 20, cover: "full" }).hit).toBe(false);
+    expect(attack({ d20_roll: 8, bonus: 2 }).hit).toBe(true); // Bless etc: 8+5+2 = 15
+  });
+
+  it("resistance and vulnerability together both apply; petrified resists everything", () => {
+    const r = resolveDamage({ damage_roll: 9, damage_bonus: 0, damage_type: "fire", is_critical: false,
+      target_resistances: ["fire"], target_immunities: [], target_vulnerabilities: ["fire"] });
+    expect(r.final_damage).toBe(8);
+    const p = resolveDamage({ damage_roll: 9, damage_bonus: 0, damage_type: "slashing", is_critical: false,
+      target_resistances: [], target_immunities: [], target_conditions: ["petrified"] });
+    expect(p.final_damage).toBe(4);
+  });
+
+  it("saves and checks take advantage, which cancels condition disadvantage", () => {
+    const s = resolveSave({ d20_roll: 4, second_d20_roll: 17, ability: "dex", pc, proficient_saves: [], dc: 15,
+      active_conditions: ["restrained"], has_advantage: true });
+    expect(s.disadvantage).toBe(false);
+    expect(s.roll).toBe(4);
+    const a = resolveSave({ d20_roll: 4, second_d20_roll: 17, ability: "wis", pc, proficient_saves: [], dc: 15,
+      active_conditions: [], has_advantage: true });
+    expect(a.roll).toBe(17);
+    const c = resolveCheck({ d20_roll: 15, second_d20_roll: 3, skill: "stealth", pc, proficient_skills: [],
+      active_conditions: [], has_disadvantage: true });
+    expect(c.roll).toBe(3);
+  });
+
+  it("exhaustion 1 gives disadvantage on checks, 3 on saves", () => {
+    const c = resolveCheck({ d20_roll: 15, second_d20_roll: 3, skill: "athletics", pc, proficient_skills: [], active_conditions: ["exhaustion"] });
+    expect(c.disadvantage).toBe(true);
+    const s1 = resolveSave({ d20_roll: 15, second_d20_roll: 3, ability: "con", pc, proficient_saves: [], dc: 10, active_conditions: ["exhaustion-2"] });
+    expect(s1.disadvantage).toBe(false);
+    const s3 = resolveSave({ d20_roll: 15, second_d20_roll: 3, ability: "con", pc, proficient_saves: [], dc: 10, active_conditions: ["exhaustion-3"] });
+    expect(s3.disadvantage).toBe(true);
   });
 });

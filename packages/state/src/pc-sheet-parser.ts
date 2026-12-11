@@ -30,6 +30,114 @@ export interface ParsedSheet {
   immunities?: string[];
   senses?: Senses;
   spell_slots_max?: Record<string, number>;
+  weapons: ParsedWeapon[];
+}
+
+export interface ParsedWeapon {
+  name: string;
+  damage_dice: string;
+  damage_bonus: number;
+  damage_type: string;
+  properties: string[];
+  range_normal?: number;
+  range_long?: number;
+  /** Magic bonus from the name ("+1 Longsword"). */
+  magic_bonus: number;
+  /** Explicit to-hit from frontmatter; otherwise computed from abilities. */
+  to_hit?: number;
+}
+
+// SRD weapon properties the sheets often leave out.
+const FINESSE = new Set(["dagger", "dart", "rapier", "scimitar", "shortsword", "whip"]);
+const RANGED = new Set(["light crossbow", "hand crossbow", "heavy crossbow", "crossbow", "shortbow", "longbow", "sling", "dart", "blowgun", "net"]);
+const THROWN = new Set(["dagger", "dart", "handaxe", "javelin", "light hammer", "spear", "trident"]);
+const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
+const COUNT_WORDS = /^(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+/i;
+
+function baseWeaponName(name: string): string {
+  return name.toLowerCase().replace(/^\+\d+\s+/, "").replace(/\s+\+\d+$/, "").trim();
+}
+
+function singular(name: string): string {
+  if (/(?:ss|us)$/i.test(name)) return name;
+  if (/ves$/i.test(name)) return name.replace(/ves$/i, "fe");
+  return name.replace(/s$/i, "");
+}
+
+/**
+ * `- Rapier (1d8+3 piercing, finesse)` / `- 5 javelins (1d6+3 piercing, thrown 30/120)`
+ * lines under "## Equipment", or a frontmatter `weapons:` list.
+ */
+function parseWeapons(fm: Record<string, unknown>, body: string): ParsedWeapon[] {
+  const out: ParsedWeapon[] = [];
+  if (Array.isArray(fm.weapons)) {
+    for (const w of fm.weapons as Record<string, unknown>[]) {
+      const dmg = String(w.damage ?? "").match(/^(\d+d\d+)\s*([+-]\s*\d+)?/);
+      if (!w.name || !dmg) continue;
+      out.push(finishWeapon(String(w.name), dmg[1], dmg[2], String(w.damage_type ?? w.type ?? ""),
+        Array.isArray(w.properties) ? w.properties.map(String) : [],
+        typeof w.to_hit === "number" ? w.to_hit : undefined));
+    }
+    return out;
+  }
+  const section = body.match(/^##\s+Equipment\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m);
+  if (!section) return out;
+  for (const line of section[1].split("\n")) {
+    const m = line.match(/^\s*[-*]\s+(.+?)\s*\((\d+d\d+)\s*([+-]\s*\d+)?\s+([a-z]+)\s*(?:,\s*(.*))?\)/i);
+    if (!m || !DAMAGE_TYPES.includes(m[4].toLowerCase())) continue;
+    const name = singular(m[1].replace(COUNT_WORDS, "").trim());
+    const props = (m[5] ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    out.push(finishWeapon(name, m[2], m[3], m[4], props));
+  }
+  return out;
+}
+
+function finishWeapon(rawName: string, dice: string, bonus: string | undefined, type: string, rawProps: string[], toHit?: number): ParsedWeapon {
+  const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  const base = baseWeaponName(name);
+  const magic = name.match(/(?:^|\s)\+(\d+)(?:\s|$)/);
+  const props: string[] = [];
+  let range_normal: number | undefined;
+  let range_long: number | undefined;
+  for (const p of rawProps) {
+    const r = p.match(/(range|thrown)?\s*(\d+)\s*\/\s*(\d+)/);
+    if (r) {
+      range_normal = parseInt(r[2], 10);
+      range_long = parseInt(r[3], 10);
+      if (r[1] === "thrown") props.push("thrown");
+      else if (r[1] !== "range") props.push(p.replace(/\s*\d+\s*\/\s*\d+/, "").trim() || "ranged");
+      continue;
+    }
+    const v = p.match(/^versatile\s*\(?(\d+d\d+)/);
+    props.push(v ? `versatile:${v[1]}` : p);
+  }
+  if (FINESSE.has(base) && !props.includes("finesse")) props.push("finesse");
+  if (THROWN.has(base) && !props.includes("thrown")) props.push("thrown");
+  if (RANGED.has(base) && !props.includes("ammunition") && !props.includes("thrown")) props.push("ranged");
+  if (range_normal !== undefined && !props.includes("thrown") && !props.includes("ranged")) props.push("ranged");
+  return {
+    name,
+    damage_dice: dice,
+    damage_bonus: bonus ? parseInt(bonus.replace(/\s/g, ""), 10) : 0,
+    damage_type: type.toLowerCase(),
+    properties: props,
+    range_normal,
+    range_long,
+    magic_bonus: magic ? parseInt(magic[1], 10) : 0,
+    to_hit: toHit,
+  };
+}
+
+/**
+ * Attack bonus for a proficient weapon (5e): proficiency + STR, DEX for
+ * ranged weapons, the better of the two for finesse, plus any magic bonus.
+ */
+export function weaponToHit(w: ParsedWeapon, abilities: Partial<Record<AbilityName, number>>, proficiency: number): number {
+  if (w.to_hit !== undefined) return w.to_hit;
+  const mod = (a: AbilityName) => Math.floor(((abilities[a] ?? 10) - 10) / 2);
+  const ranged = w.properties.includes("ranged") || w.properties.includes("ammunition");
+  const ability = w.properties.includes("finesse") ? Math.max(mod("str"), mod("dex")) : ranged ? mod("dex") : mod("str");
+  return ability + proficiency + w.magic_bonus;
 }
 
 function toAbility(raw: string): AbilityName | undefined {
@@ -157,5 +265,6 @@ export function parsePCSheet(fm: Record<string, unknown>, body: string): ParsedS
     immunities: stringList(fm.immunities),
     senses: parseSenses(fm.senses),
     spell_slots_max,
+    weapons: parseWeapons(fm, body),
   };
 }

@@ -27,7 +27,7 @@ export const CAMPAIGN_INIT_FILES = {
     JSON.stringify(
       {
         name,
-        system: "5e-2024",
+        system: "5e-2014",
         schema_version: 1,
         created_at: new Date().toISOString(),
       },

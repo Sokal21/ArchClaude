@@ -18,7 +18,8 @@ export { evaluateSeeds } from "./seed-evaluator.js";
 // DAL modules
 export { CampaignDAL } from "./dal/campaign.js";
 export { SessionDAL } from "./dal/sessions.js";
-export { PCDAL, type DamageOutcome } from "./dal/pcs.js";
+export { PCDAL, effectiveMaxHp, type DamageOutcome, type DeathSaveOutcome } from "./dal/pcs.js";
+export { conditionKey, hasCondition, withCondition, withoutCondition } from "./dal/conditions.js";
 export { NPCDAL } from "./dal/npcs.js";
 export { CombatDAL } from "./dal/combats.js";
 export { LocationDAL } from "./dal/locations.js";
@@ -39,4 +40,14 @@ export {
   resolveAttack, resolveDamage, resolveSave, resolveCheck,
   parseConditions, hasAttackDisadvantage, hasAttacksAgainstAdvantage, exhaustionLevel,
   CONDITION_EFFECTS, SKILL_ABILITIES, SPELLCASTING_ABILITY, spellcastingStats,
+  resolveRawSave, exhaustionEffects, incapacitatingConditions, defaultWithin5ft, COVER_AC_BONUS,
+  type Cover, type AttackResult, type DamageResult, type SaveResult, type CheckResult,
 } from "./rules-calculator.js";
+
+// Dice (DM/monster rolls) and the combat engine
+export { rollDice, rollD20s, formatRoll, cryptoRng, type Rng, type DiceRoll } from "./dice.js";
+export {
+  CombatEngine, damageLines,
+  type TargetRef, type TargetKind, type Combatant, type DamagePart, type DamageReport,
+  type MonsterAttackReport, type AreaTargetInput, type AreaTargetReport,
+} from "./combat-engine.js";

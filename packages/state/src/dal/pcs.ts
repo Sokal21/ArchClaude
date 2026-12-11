@@ -1,6 +1,8 @@
 import type { Database } from "better-sqlite3";
 import type { PC, Senses, Saves, SpellSlots } from "@archclaude/shared";
 import { fromJson, toJson, toBool, fromBool } from "./json-helpers.js";
+import { conditionKey, hasCondition, withCondition, withoutCondition, tickConditionList } from "./conditions.js";
+import { CONDITION_EFFECTS, exhaustionEffects, exhaustionLevel, parseConditions } from "../rules-calculator.js";
 
 interface PCRow {
   id: number;
@@ -63,6 +65,20 @@ export interface DamageOutcome {
   /** CON save DC to keep concentration, or null if not needed. */
   concentration_dc: number | null;
   notes: string[];
+}
+
+export interface DeathSaveOutcome {
+  pc: PC;
+  result: "success" | "failure" | "nat20" | "nat1";
+  stable: boolean;
+  dead: boolean;
+  regained_hp: boolean;
+  notes: string[];
+}
+
+/** HP maximum after exhaustion 4+ (halved). */
+export function effectiveMaxHp(pc: PC): number {
+  return exhaustionEffects(parseConditions(pc.conditions_json)).hp_max_halved ? Math.floor(pc.max_hp / 2) : pc.max_hp;
 }
 
 export class PCDAL {
@@ -196,14 +212,17 @@ export class PCDAL {
     if (!pc) throw new Error(`PC ${id} not found`);
     const notes: string[] = [];
 
+    if (hasCondition(pc.conditions_json, "dead")) throw new Error(`${pc.name} is dead`);
     let remaining = Math.max(0, Math.floor(amount));
     const absorbed = Math.min(pc.temp_hp, remaining);
     remaining -= absorbed;
     if (absorbed > 0) notes.push(`${absorbed} absorbed by temp HP`);
 
     const conditions = [...(pc.conditions_json ?? [])];
-    const has = (c: string) => conditions.some((x) => x.split(":")[0] === c);
-    let deathSaveFailures = pc.death_save_failures;
+    const has = (c: string) => hasCondition(conditions, c);
+    // A stable creature that takes damage starts dying again from scratch.
+    const wasStable = has("stable") && remaining > 0;
+    let deathSaveFailures = wasStable ? 0 : pc.death_save_failures;
     let died = false;
     let droppedToZero = false;
     let newHp = pc.current_hp;
@@ -228,7 +247,7 @@ export class PCDAL {
     if (deathSaveFailures >= 3) died = true;
 
     if ((droppedToZero || pc.current_hp === 0) && !has("unconscious") && !died) conditions.push("unconscious");
-    const filtered = conditions.filter((c) => c.split(":")[0] !== "stable");
+    const filtered = wasStable ? withoutCondition(conditions, "stable") : conditions;
     if (died) {
       if (!filtered.includes("dead")) filtered.push("dead");
       notes.push(`${pc.name} is dead`);
@@ -253,6 +272,7 @@ export class PCDAL {
       temp_hp: pc.temp_hp - absorbed,
       conditions_json: filtered,
       death_save_failures: Math.min(3, deathSaveFailures),
+      ...(wasStable ? { death_save_successes: 0 } : {}),
       concentrating_on,
     });
     return { pc: updated, hp_damage: remaining, temp_absorbed: absorbed, dropped_to_zero: droppedToZero, died, concentration_dc, notes };
@@ -262,12 +282,12 @@ export class PCDAL {
   applyHealing(id: number, amount: number): PC {
     const pc = this.getById(id);
     if (!pc) throw new Error(`PC ${id} not found`);
-    if ((pc.conditions_json ?? []).includes("dead")) return pc;
-    const newHp = Math.min(pc.max_hp, pc.current_hp + Math.max(0, Math.floor(amount)));
+    if (hasCondition(pc.conditions_json, "dead")) return pc;
+    const newHp = Math.min(effectiveMaxHp(pc), pc.current_hp + Math.max(0, Math.floor(amount)));
     const fields: Partial<PC> = { current_hp: newHp };
     if (pc.current_hp === 0 && newHp > 0) {
       fields.conditions_json = (pc.conditions_json ?? []).filter(
-        (c) => !LONG_REST_CLEARS.has(c.split(":")[0]),
+        (c) => !LONG_REST_CLEARS.has(conditionKey(c)),
       );
       fields.death_save_successes = 0;
       fields.death_save_failures = 0;
@@ -275,12 +295,92 @@ export class PCDAL {
     return this.update(id, fields);
   }
 
+  // ── Conditions ──
+
+  /**
+   * Adds a condition (replacing one with the same name). Incapacitating
+   * conditions end concentration; exhaustion 6 kills.
+   */
+  addCondition(id: number, condition: string): { pc: PC; notes: string[] } {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    const notes: string[] = [];
+    let conditions = withCondition(pc.conditions_json, condition);
+    const key = conditionKey(condition);
+    const fields: Partial<PC> = {};
+    if (pc.concentrating_on && (CONDITION_EFFECTS[key]?.cant_take_actions || key === "dead")) {
+      notes.push(`Concentration on ${pc.concentrating_on} ends (${key})`);
+      fields.concentrating_on = null;
+    }
+    if (key === "exhaustion" && exhaustionLevel(parseConditions(conditions)) >= 6) {
+      conditions = withCondition(conditions, "dead");
+      notes.push(`Exhaustion 6: ${pc.name} dies`);
+      fields.concentrating_on = null;
+    }
+    if (key === "exhaustion" && exhaustionEffects(parseConditions(conditions)).hp_max_halved) {
+      const cap = Math.floor(pc.max_hp / 2);
+      if (pc.current_hp > cap) {
+        fields.current_hp = cap;
+        notes.push(`Exhaustion 4+: HP maximum halved (HP ${pc.current_hp} → ${cap})`);
+      }
+    }
+    fields.conditions_json = conditions;
+    return { pc: this.update(id, fields), notes };
+  }
+
+  removeCondition(id: number, name: string): PC {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    return this.update(id, { conditions_json: withoutCondition(pc.conditions_json, name) });
+  }
+
   // ── Death saves ──
 
-  recordDeathSave(id: number, success: boolean): PC {
-    const field = success ? "death_save_successes" : "death_save_failures";
-    this.db.prepare(`UPDATE pcs SET ${field} = ${field} + 1 WHERE id = ?`).run(id);
-    return this.getById(id)!;
+  /**
+   * A death saving throw from the player's d20 (5e): 10+ success, nat 20
+   * regains 1 HP, nat 1 is two failures; 3 successes = stable, 3 failures = dead.
+   */
+  deathSave(id: number, d20: number): DeathSaveOutcome {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    if (hasCondition(pc.conditions_json, "dead")) throw new Error(`${pc.name} is dead`);
+    if (pc.current_hp > 0) throw new Error(`${pc.name} is at ${pc.current_hp} HP and doesn't make death saves`);
+    if (hasCondition(pc.conditions_json, "stable")) throw new Error(`${pc.name} is stable and doesn't make death saves`);
+    if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) throw new Error("d20 must be 1-20");
+
+    if (d20 === 20) {
+      const healed = this.applyHealing(id, 1);
+      return { pc: healed, result: "nat20", stable: false, dead: false, regained_hp: true, notes: [`Natural 20: ${pc.name} regains 1 HP and wakes up`] };
+    }
+    const result = d20 === 1 ? "nat1" : d20 >= 10 ? "success" : "failure";
+    const updated = result === "success" ? this.recordDeathSave(id, true) : this.recordDeathSave(id, false, result === "nat1" ? 2 : 1);
+    const dead = hasCondition(updated.conditions_json, "dead");
+    const stable = hasCondition(updated.conditions_json, "stable");
+    const notes = [`Death saves: ${updated.death_save_successes} success, ${updated.death_save_failures} failure`];
+    if (result === "nat1") notes.unshift("Natural 1: two failures");
+    if (dead) notes.push(`${pc.name} dies`);
+    if (stable) notes.push(`${pc.name} is stable (unconscious at 0 HP, no more death saves)`);
+    return { pc: updated, result, stable, dead, regained_hp: false, notes };
+  }
+
+  /** Records a success or failure(s); marks stable at 3 successes and dead at 3 failures. */
+  recordDeathSave(id: number, success: boolean, count = 1): PC {
+    const pc = this.getById(id);
+    if (!pc) throw new Error(`PC ${id} not found`);
+    const successes = Math.min(3, pc.death_save_successes + (success ? count : 0));
+    const failures = Math.min(3, pc.death_save_failures + (success ? 0 : count));
+    let conditions = pc.conditions_json ?? [];
+    if (failures >= 3) {
+      conditions = withCondition(withoutCondition(conditions, "stable"), "dead");
+    } else if (successes >= 3) {
+      conditions = withCondition(conditions, "stable");
+    }
+    return this.update(id, {
+      death_save_successes: successes,
+      death_save_failures: failures,
+      conditions_json: conditions,
+      ...(failures >= 3 ? { concentrating_on: null } : {}),
+    });
   }
 
   resetDeathSaves(id: number): PC {
@@ -292,24 +392,33 @@ export class PCDAL {
 
   // ── Rest mechanics ──
 
-  longRest(id: number): PC {
+  /**
+   * Long rest (5e 2014): needs at least 1 HP. Restores HP and spell slots,
+   * reduces exhaustion by 1, ends concentration. Doesn't cure other
+   * conditions. Hit dice aren't tracked yet.
+   */
+  longRest(id: number): { pc: PC; notes: string[] } {
     const pc = this.getById(id);
     if (!pc) throw new Error(`PC ${id} not found`);
+    if (hasCondition(pc.conditions_json, "dead")) throw new Error(`${pc.name} is dead`);
+    if (pc.current_hp <= 0) throw new Error(`${pc.name} is at 0 HP: a creature needs at least 1 HP to benefit from a long rest`);
+    const notes: string[] = [];
 
+    let conditions = (pc.conditions_json ?? []).filter((c) => !LONG_REST_CLEARS.has(conditionKey(c)));
+    const exhaustion = exhaustionLevel(parseConditions(conditions));
+    if (exhaustion > 0) {
+      conditions = exhaustion === 1 ? withoutCondition(conditions, "exhaustion") : withCondition(conditions, `exhaustion-${exhaustion - 1}`);
+      notes.push(`Exhaustion ${exhaustion} → ${exhaustion - 1} (requires food and water)`);
+    }
     const updates: Partial<PC> = {
-      current_hp: pc.max_hp,
       temp_hp: 0,
       death_save_successes: 0,
       death_save_failures: 0,
-      // 5e: a long rest doesn't cure conditions in general. Only drop the
-      // ones tied to being at 0 HP, since HP is restored.
-      conditions_json: (pc.conditions_json ?? []).filter(
-        (c) => !LONG_REST_CLEARS.has(c.split(":")[0].toLowerCase()),
-      ),
+      conditions_json: conditions,
       concentrating_on: null,
     };
+    updates.current_hp = effectiveMaxHp({ ...pc, conditions_json: conditions });
 
-    // Reset spell slots to max
     if (pc.spell_slots_json) {
       updates.spell_slots_json = {
         max: pc.spell_slots_json.max,
@@ -317,13 +426,14 @@ export class PCDAL {
       };
     }
 
-    return this.update(id, updates);
+    return { pc: this.update(id, updates), notes };
   }
 
   shortRest(id: number, hitDiceHealing: number): PC {
     const pc = this.getById(id);
     if (!pc) throw new Error(`PC ${id} not found`);
-    const newHp = Math.min(pc.max_hp, pc.current_hp + hitDiceHealing);
+    if (hasCondition(pc.conditions_json, "dead")) throw new Error(`${pc.name} is dead`);
+    const newHp = Math.min(effectiveMaxHp(pc), pc.current_hp + Math.max(0, Math.floor(hitDiceHealing)));
     return this.update(id, { current_hp: newHp });
   }
 
@@ -332,26 +442,8 @@ export class PCDAL {
   tickConditions(id: number): { removed: string[]; remaining: string[] } {
     const pc = this.getById(id);
     if (!pc || !pc.conditions_json) return { removed: [], remaining: [] };
-
-    const removed: string[] = [];
-    const remaining: string[] = [];
-
-    for (const condition of pc.conditions_json) {
-      const parts = condition.split(":");
-      const duration = parts.length === 2 ? Number(parts[1]) : NaN;
-      if (Number.isInteger(duration)) {
-        if (duration <= 1) {
-          removed.push(parts[0]);
-        } else {
-          remaining.push(`${parts[0]}:${duration - 1}`);
-        }
-      } else {
-        // No duration — permanent until removed
-        remaining.push(condition);
-      }
-    }
-
-    this.update(id, { conditions_json: remaining });
-    return { removed, remaining };
+    const out = tickConditionList(pc.conditions_json);
+    this.update(id, { conditions_json: out.remaining });
+    return out;
   }
 }

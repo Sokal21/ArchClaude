@@ -46,7 +46,7 @@ describe("archclaude init", () => {
     // Check campaign.json content
     const config = JSON.parse(readFileSync(join(tmpDir, "campaign.json"), "utf-8"));
     expect(config.name).toBe("my-campaign");
-    expect(config.system).toBe("5e-2024");
+    expect(config.system).toBe("5e-2014");
     expect(config.schema_version).toBe(1);
   });
 

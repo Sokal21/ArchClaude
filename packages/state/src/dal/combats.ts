@@ -7,6 +7,7 @@ import type {
   CombatIntensity,
 } from "@archclaude/shared";
 import { fromJson, toJson, toBool, fromBool } from "./json-helpers.js";
+import { withCondition, withoutCondition, tickConditionList } from "./conditions.js";
 
 interface CombatRow {
   id: number;
@@ -249,5 +250,43 @@ export class CombatDAL {
         .run(...values);
     }
     return this.getInstance(id)!;
+  }
+
+  /** Applies damage (already through resistances). 0 HP = defeated. */
+  applyDamage(id: number, amount: number): { instance: NPCInstance; hp_damage: number; defeated: boolean } {
+    const inst = this.getInstance(id);
+    if (!inst) throw new Error(`Combatant #${id} not found`);
+    if (inst.defeated) throw new Error(`${inst.display_name} is already defeated`);
+    const dmg = Math.max(0, Math.floor(amount));
+    const newHp = Math.max(0, inst.current_hp - dmg);
+    const instance = this.updateInstance(id, { current_hp: newHp, defeated: newHp === 0 });
+    return { instance, hp_damage: Math.min(dmg, inst.current_hp), defeated: newHp === 0 };
+  }
+
+  healInstance(id: number, amount: number): NPCInstance {
+    const inst = this.getInstance(id);
+    if (!inst) throw new Error(`Combatant #${id} not found`);
+    const newHp = Math.min(inst.max_hp, inst.current_hp + Math.max(0, Math.floor(amount)));
+    return this.updateInstance(id, { current_hp: newHp, defeated: newHp === 0 });
+  }
+
+  addCondition(id: number, condition: string): NPCInstance {
+    const inst = this.getInstance(id);
+    if (!inst) throw new Error(`Combatant #${id} not found`);
+    return this.updateInstance(id, { conditions_json: withCondition(inst.conditions_json, condition) });
+  }
+
+  removeCondition(id: number, name: string): NPCInstance {
+    const inst = this.getInstance(id);
+    if (!inst) throw new Error(`Combatant #${id} not found`);
+    return this.updateInstance(id, { conditions_json: withoutCondition(inst.conditions_json, name) });
+  }
+
+  tickConditions(id: number): { removed: string[]; remaining: string[] } {
+    const inst = this.getInstance(id);
+    if (!inst) return { removed: [], remaining: [] };
+    const out = tickConditionList(inst.conditions_json);
+    this.updateInstance(id, { conditions_json: out.remaining });
+    return out;
   }
 }

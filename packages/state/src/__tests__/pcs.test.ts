@@ -46,14 +46,14 @@ describe("PCDAL.longRest", () => {
   it("restores HP, resets death saves and concentration, keeps non-HP conditions", () => {
     const pc = dal.create(base);
     dal.update(pc.id, {
-      current_hp: 0,
+      current_hp: 3,
       concentrating_on: "Bless",
-      conditions_json: ["unconscious", "cursed"],
+      conditions_json: ["stable", "cursed"],
+      death_save_failures: 1,
+      death_save_successes: 1,
     });
-    dal.recordDeathSave(pc.id, false);
-    dal.recordDeathSave(pc.id, true);
 
-    const rested = dal.longRest(pc.id);
+    const { pc: rested } = dal.longRest(pc.id);
     expect(rested.current_hp).toBe(28);
     expect(rested.death_save_failures).toBe(0);
     expect(rested.death_save_successes).toBe(0);

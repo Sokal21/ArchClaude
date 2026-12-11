@@ -9,7 +9,7 @@ max_hp: 20
 ac: 14
 initiative_bonus: 1
 speed_walk: 30
-saves: ["INT +5", "WIS +4"]
+saves: ["INT +5", "WIS +3"]
 resistances: ["fire"]
 immunities: []
 senses: ["darkvision 60 ft"]
@@ -42,7 +42,7 @@ A tiefling wizard from the Arcane Academy of Thornwall. Left the academy under a
 
 ## Spellcasting
 - **Spell Save DC:** 13 | **Spell Attack:** +5
-- **Cantrips:** Fire Bolt (2d10), Prestidigitation, Minor Illusion, Thaumaturgy (racial)
+- **Cantrips:** Fire Bolt (1d10; 2d10 from level 5), Prestidigitation, Minor Illusion, Thaumaturgy (racial)
 - **Spellbook (1st level):** Shield, Magic Missile, Mage Armor, Burning Hands, Detect Magic, Find Familiar
 - **Spellbook (2nd level):** Scorching Ray, Shatter
 - **Prepared (6):** Mage Armor, Shield, Magic Missile, Burning Hands, Scorching Ray, Detect Magic

@@ -69,6 +69,17 @@ export class PCEquipmentDAL {
     );
   }
 
+  updateWeapon(id: number, data: {
+    to_hit: number; damage_dice: string; damage_bonus: number; damage_type: string;
+    properties: string[]; range_normal?: number; range_long?: number; is_magic: boolean;
+  }): void {
+    this.db.prepare(
+      `UPDATE pc_weapons SET to_hit = ?, damage_dice = ?, damage_bonus = ?, damage_type = ?, properties = ?,
+       range_normal = ?, range_long = ?, is_magic = ? WHERE id = ?`,
+    ).run(data.to_hit, data.damage_dice, data.damage_bonus, data.damage_type, toJson(data.properties),
+      data.range_normal ?? null, data.range_long ?? null, fromBool(data.is_magic), id);
+  }
+
   removeWeapon(id: number): boolean {
     return this.db.prepare("DELETE FROM pc_weapons WHERE id = ?").run(id).changes > 0;
   }
@@ -108,6 +119,21 @@ export class PCEquipmentDAL {
     this.db.prepare(
       "INSERT OR REPLACE INTO pc_skills (pc_id, skill, ability, proficient) VALUES (?, ?, ?, ?)",
     ).run(pcId, skill, ability, proficient);
+  }
+
+  /** Makes the PC's skill proficiencies exactly this list (the sheet is the source of truth). */
+  replaceSkills(pcId: number, skills: { skill: string; ability: string; proficient: number }[]): void {
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM pc_skills WHERE pc_id = ?").run(pcId);
+      for (const s of skills) this.addSkill(pcId, s.skill, s.ability, s.proficient);
+    })();
+  }
+
+  replaceSaveProficiencies(pcId: number, abilities: string[]): void {
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM pc_save_proficiencies WHERE pc_id = ?").run(pcId);
+      for (const a of abilities) this.addSaveProficiency(pcId, a);
+    })();
   }
 
   // ── Save proficiencies ──
