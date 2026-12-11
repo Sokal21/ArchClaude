@@ -117,7 +117,19 @@ describe("combat resolver API", () => {
 
   it("rejects unknown skills with a clear error", async () => {
     const { status, body } = await post("/api/check", { pc_name: "Mira", skill: "juggling", d20_roll: 10 });
-    expect(status).toBe(500);
+    expect(status).toBe(400);
     expect(body.error).toMatch(/Unknown skill/);
+  });
+
+  it("takes advantage on saves (second d20)", async () => {
+    const { body } = await post("/api/save", { pc_name: "Mira", ability: "wis", d20_roll: 3, second_d20_roll: 18, dc: 12, advantage: true });
+    expect(body.save.roll).toBe(18);
+  });
+
+  it("an unconscious PC can't cast or attack", async () => {
+    // Mira was dropped to 0 HP above
+    const cast = await post("/api/spell", { pc_name: "Mira", spell_name: "Fire Bolt", level: 0 });
+    expect(cast.status).toBe(400);
+    expect(cast.body.error).toMatch(/can't take actions \(unconscious\)/);
   });
 });

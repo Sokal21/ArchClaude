@@ -50,7 +50,14 @@ export interface ParsedWeapon {
 // SRD weapon properties the sheets often leave out.
 const FINESSE = new Set(["dagger", "dart", "rapier", "scimitar", "shortsword", "whip"]);
 const RANGED = new Set(["light crossbow", "hand crossbow", "heavy crossbow", "crossbow", "shortbow", "longbow", "sling", "dart", "blowgun", "net"]);
-const THROWN = new Set(["dagger", "dart", "handaxe", "javelin", "light hammer", "spear", "trident"]);
+const THROWN_RANGE: Record<string, [number, number]> = {
+  dagger: [20, 60], dart: [20, 60], handaxe: [20, 60], javelin: [30, 120],
+  "light hammer": [20, 60], spear: [20, 60], trident: [20, 60],
+};
+const THROWN = new Set(Object.keys(THROWN_RANGE));
+const VERSATILE: Record<string, string> = {
+  quarterstaff: "1d8", spear: "1d8", trident: "1d8", longsword: "1d10", battleaxe: "1d10", warhammer: "1d10",
+};
 const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
 const COUNT_WORDS = /^(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+/i;
 
@@ -113,6 +120,8 @@ function finishWeapon(rawName: string, dice: string, bonus: string | undefined, 
   }
   if (FINESSE.has(base) && !props.includes("finesse")) props.push("finesse");
   if (THROWN.has(base) && !props.includes("thrown")) props.push("thrown");
+  if (THROWN.has(base) && range_normal === undefined) [range_normal, range_long] = THROWN_RANGE[base];
+  if (VERSATILE[base] && !props.some((p) => p.startsWith("versatile"))) props.push(`versatile:${VERSATILE[base]}`);
   if (RANGED.has(base) && !props.includes("ammunition") && !props.includes("thrown")) props.push("ranged");
   if (range_normal !== undefined && !props.includes("thrown") && !props.includes("ranged")) props.push("ranged");
   return {

@@ -35,6 +35,7 @@ import { registerIndexerTools } from "./tools/indexer.js";
 import { registerActionQueueTools } from "./tools/action-queue.js";
 import { registerEquipmentTools } from "./tools/equipment.js";
 import { registerRulesTools } from "./tools/rules.js";
+import { registerEngineTools } from "./tools/engine.js";
 import { installEventLog } from "./event-log.js";
 
 function getCampaignDir(): string {
@@ -67,6 +68,7 @@ async function main() {
   registerActionQueueTools(server, campaignDb);
   registerEquipmentTools(server, campaignDb);
   registerRulesTools(server, campaignDb);
+  registerEngineTools(server, campaignDb);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

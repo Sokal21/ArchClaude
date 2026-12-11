@@ -143,6 +143,29 @@ function parseTarget(value) {
 
 // ── Action handlers ──
 
+function toggleSecondDie(prefix) {
+  const mode = document.getElementById(`${prefix}-mode`).value;
+  document.getElementById(`${prefix}-roll2-group`).classList.toggle("hidden", !mode);
+}
+
+/** Advantage/disadvantage, second d20 and situational bonus from a panel. */
+function rollOptions(prefix) {
+  const mode = document.getElementById(`${prefix}-mode`)?.value ?? "";
+  const second = parseInt(document.getElementById(`${prefix}-roll2`)?.value) || undefined;
+  const bonus = parseInt(document.getElementById(`${prefix}-bonus`)?.value) || undefined;
+  return { advantage: mode === "adv" || undefined, disadvantage: mode === "dis" || undefined, second_d20_roll: second, bonus };
+}
+
+function resetRollOptions(prefix) {
+  for (const id of [`${prefix}-roll2`, `${prefix}-bonus`]) {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  }
+  const mode = document.getElementById(`${prefix}-mode`);
+  if (mode) mode.value = "";
+  toggleSecondDie(prefix);
+}
+
 async function submitAttack() {
   if (!selectedPc) return showToast("Select a PC first");
   const weaponId = parseInt(document.getElementById("attack-weapon").value);
@@ -156,9 +179,11 @@ async function submitAttack() {
     d20_roll: d20,
     target_id: target.target_id,
     target_type: target.target_type,
+    cover: document.getElementById("attack-cover").value,
+    ...rollOptions("attack"),
   });
 
-  if (result.error) return showToast(result.error);
+  if (!result || result.error) return showToast(result?.error ?? "Attack failed");
 
   const atk = result.attack;
   showResult(
@@ -180,6 +205,7 @@ async function submitAttack() {
   }
 
   document.getElementById("attack-roll").value = "";
+  resetRollOptions("attack");
 }
 
 async function submitDamage() {
@@ -198,9 +224,12 @@ async function submitDamage() {
   if (!result || result.error) return showToast(result?.error ?? "Damage failed");
 
   const dmg = result.damage;
+  const out = result.outcome;
   showResult(
-    `${dmg.base_damage} + ${dmg.modifier} = ${dmg.final_damage} ${el.dataset.weaponDamageType} damage` +
-    (dmg.resistance_applied ? ` (${dmg.resistance_applied})` : "")
+    `${dmg.final_damage} ${el.dataset.weaponDamageType} damage` +
+    (dmg.final_damage !== dmg.total_before_resistance ? ` (rolled ${dmg.total_before_resistance})` : "") +
+    ` → HP ${out.hp}/${out.max_hp}` +
+    (out.notes?.length ? `\n${out.notes.join("; ")}` : "")
   );
 
   el.classList.add("hidden");
@@ -226,18 +255,23 @@ async function submitSpell() {
     target_type: target?.target_type,
     attack_d20: attackD20,
     effect_roll: effectRoll,
+    ...(() => { const o = rollOptions("spell"); return { advantage: o.advantage, disadvantage: o.disadvantage, second_d20: o.second_d20_roll }; })(),
   });
   if (!result || result.error) return showToast(result?.error ?? "Spell failed");
 
   const c = result.cast;
   let msg = `${spellName} cast${c.slot_level ? ` (level ${c.slot_level} slot used)` : ""}.`;
-  if (c.attack) msg += ` Attack ${c.attack.total}${c.attack.vs_ac !== undefined ? ` vs AC ${c.attack.vs_ac}: ${c.attack.hit ? "HIT" : "miss"}` : ""}.`;
+  if (c.attack) {
+    msg += ` Attack ${c.attack.roll} + ${c.attack.modifier} = ${c.attack.total} vs AC ${c.attack.target_ac}: ${c.attack.critical ? "CRITICAL HIT" : c.attack.hit ? "HIT" : "miss"}.`;
+    if (c.attack.notes?.length) msg += `\n${c.attack.notes.join("; ")}`;
+  }
   if (c.spell_save_dc) msg += ` Save DC ${c.spell_save_dc}.`;
   showResult(msg + " The DM will resolve the effect.");
   refreshCombatState();
   document.getElementById("spell-name").value = "";
   document.getElementById("spell-roll").value = "";
   document.getElementById("spell-effect").value = "";
+  resetRollOptions("spell");
 }
 
 async function submitSave() {
@@ -252,7 +286,9 @@ async function submitSave() {
     ability,
     d20_roll: d20,
     dc,
+    ...rollOptions("save"),
   });
+  if (!result || result.error) return showToast(result?.error ?? "Save failed");
 
   const save = result.save;
   showResult(
@@ -263,6 +299,7 @@ async function submitSave() {
 
   document.getElementById("save-roll").value = "";
   document.getElementById("save-dc").value = "";
+  resetRollOptions("save");
 }
 
 async function submitCheck() {
@@ -275,15 +312,18 @@ async function submitCheck() {
     pc_name: selectedPc.name,
     skill,
     d20_roll: d20,
+    ...rollOptions("check"),
   });
+  if (!result || result.error) return showToast(result?.error ?? "Check failed");
 
   const check = result.check;
   showResult(
-    `${check.roll} + ${check.ability_mod}${check.proficiency ? ` + ${check.proficiency}` : ""} = ${check.total}` +
+    `${check.roll} + ${check.ability_mod}${check.proficiency ? ` + ${check.proficiency}` : ""}${check.total - check.roll - check.ability_mod - check.proficiency ? ` + ${check.total - check.roll - check.ability_mod - check.proficiency}` : ""} = ${check.total}` +
     (check.notes.length ? `\n${check.notes.join("; ")}` : "")
   );
 
   document.getElementById("check-roll").value = "";
+  resetRollOptions("check");
 }
 
 async function submitFreeAction() {

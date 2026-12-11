@@ -134,7 +134,7 @@ describe("State MCP integration", () => {
   it("apply_damage reduces HP", async () => {
     const result = await client.callTool({
       name: "apply_damage",
-      arguments: { name: "TestHero", amount: 10, damage_type: "slashing" },
+      arguments: { target: "TestHero", amount: 10, damage_type: "slashing" },
     });
     const text = (result.content as Array<{ type: string; text: string }>)[0].text;
     expect(text).toContain("34/44"); // 44 - 10
@@ -153,7 +153,7 @@ describe("State MCP integration", () => {
   it("apply_healing restores HP", async () => {
     await client.callTool({
       name: "apply_healing",
-      arguments: { name: "TestHero", amount: 5 },
+      arguments: { target: "TestHero", amount: 5 },
     });
     const pcResult = await client.callTool({
       name: "get_pc",
@@ -235,36 +235,28 @@ describe("State MCP integration", () => {
   });
 
   it("death saves track correctly", async () => {
-    // Reduce HP to 0 first
-    await client.callTool({
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    // Exactly to 0 (39 HP left): unconscious, not massive damage
+    expect(text(await client.callTool({
       name: "apply_damage",
-      arguments: { name: "TestHero", amount: 100 },
-    });
+      arguments: { target: "TestHero", amount: 39, damage_type: "bludgeoning" },
+    }))).toContain("unconscious");
 
-    const r1 = await client.callTool({
-      name: "record_death_save",
-      arguments: { name: "TestHero", success: true },
-    });
-    expect(
-      (r1.content as Array<{ type: string; text: string }>)[0].text,
-    ).toContain("1 success");
+    expect(text(await client.callTool({ name: "death_save", arguments: { name: "TestHero", d20: 12 } }))).toContain("1 success");
+    expect(text(await client.callTool({ name: "death_save", arguments: { name: "TestHero", d20: 1 } }))).toContain("2 failure");
 
-    // Reset and heal
-    await client.callTool({
-      name: "reset_death_saves",
-      arguments: { name: "TestHero" },
-    });
-    await client.callTool({
-      name: "apply_healing",
-      arguments: { name: "TestHero", amount: 44 },
-    });
+    // Healing wakes them up and resets the counters
+    await client.callTool({ name: "apply_healing", arguments: { target: "TestHero", amount: 44 } });
+    const pc = JSON.parse(text(await client.callTool({ name: "get_pc", arguments: { name: "TestHero" } })));
+    expect(pc.death_save_failures).toBe(0);
+    expect(pc.conditions_json).not.toContain("unconscious");
   });
 
   it("long_rest restores full HP", async () => {
     // Damage first
     await client.callTool({
       name: "apply_damage",
-      arguments: { name: "TestHero", amount: 20 },
+      arguments: { target: "TestHero", amount: 20, damage_type: "slashing" },
     });
 
     await client.callTool({
@@ -313,28 +305,65 @@ describe("State MCP integration", () => {
         { actor_kind: "npc_instance", actor_id: ids[1], init: 10 },
       ] },
     });
-    await client.callTool({ name: "damage_combatant", arguments: { instance_id: ids[0], amount: 10 } });
+    await client.callTool({ name: "apply_damage", arguments: { target: "Orc A", amount: 10, damage_type: "slashing" } });
 
     const next = text(await client.callTool({ name: "advance_turn", arguments: {} }));
     expect(next).toContain("Orc B");
     expect(next).toContain("Skipped");
 
     const dmg = text(await client.callTool({
-      name: "resolve_damage",
-      arguments: { damage_roll: 8, damage_bonus: 0, damage_type: "fire", target_name: "Orc B" },
+      name: "apply_damage",
+      arguments: { target: "Orc B", amount: 8, damage_type: "fire" },
     }));
-    expect(dmg).toContain("4 damage");
+    expect(dmg).toContain("takes 4 damage");
 
     await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
   });
   it("state-changing tools are written to the event log", async () => {
     const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
-    await client.callTool({ name: "apply_damage", arguments: { name: "TestHero", amount: 3 } });
-    await client.callTool({ name: "apply_healing", arguments: { name: "TestHero", amount: 3 } });
-    await client.callTool({ name: "apply_damage", arguments: { name: "Nobody", amount: 3 } });
+    await client.callTool({ name: "apply_damage", arguments: { target: "TestHero", amount: 3, damage_type: "piercing" } });
+    await client.callTool({ name: "apply_healing", arguments: { target: "TestHero", amount: 3 } });
+    await client.callTool({ name: "apply_damage", arguments: { target: "Nobody", amount: 3, damage_type: "piercing" } });
     const recent = text(await client.callTool({ name: "get_recent_events", arguments: { limit: 5 } }));
     expect(recent).toContain("damage_dealt");
     expect(recent).toContain("healing_applied");
     expect(recent).not.toContain("Nobody");
+  });
+  it("monster_attack, area_effect and advance_turn run the rules end to end", async () => {
+    const text = (r: unknown) => (r as { content: Array<{ text: string }> }).content[0].text;
+    await client.callTool({ name: "start_combat", arguments: {} });
+    for (const name of ["Wolf 1", "Wolf 2"]) {
+      await client.callTool({ name: "add_combatant", arguments: { display_name: name, max_hp: 11, ac: 13 } });
+    }
+    const atk = text(await client.callTool({
+      name: "monster_attack",
+      arguments: { attacker: "Wolf 1", target: "TestHero", attack_name: "Bite", to_hit: 4, damage: "2d4+2", damage_type: "piercing" },
+    }));
+    expect(atk).toMatch(/Wolf 1 → TestHero \(Bite\): d20 \d+ \+ 4 = \d+ vs AC \d+/);
+
+    const area = text(await client.callTool({
+      name: "area_effect",
+      arguments: {
+        targets: [{ name: "Wolf 1", save_bonus: 2 }, { name: "Wolf 2", save_bonus: 2 }],
+        ability: "dex", dc: 13, damage_total: 30, damage_type: "fire", half_on_save: true,
+      },
+    }));
+    expect(area).toContain("Wolf 1:");
+    expect(area).toContain("Wolf 2:");
+
+    const err = await client.callTool({
+      name: "area_effect",
+      arguments: { targets: [{ name: "TestHero" }], ability: "dex", dc: 13, damage_total: 5, damage_type: "fire" },
+    });
+    expect((err as { isError?: boolean }).isError).toBe(true);
+    expect(text(err)).toContain("Ask TestHero");
+
+    const pcAttack = await client.callTool({
+      name: "monster_attack",
+      arguments: { attacker: "TestHero", target: "Wolf 1", attack_name: "Sword", to_hit: 5, damage: "1d8", damage_type: "slashing" },
+    });
+    expect(text(pcAttack)).toContain("players roll their own");
+
+    await client.callTool({ name: "end_combat", arguments: { outcome: "victory" } });
   });
 });

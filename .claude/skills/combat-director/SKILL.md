@@ -1,117 +1,94 @@
 ---
 name: combat-director
-description: "Run a D&D 5e combat from initiative to resolution with the Campaign State and Map MCPs: monster turns and tactics, damage, conditions, death saves, concentration. Use whenever combat starts or is in progress in an ArchClaude session."
+description: "Run a D&D 5e (2014) combat in ArchClaude: decide what monsters do and narrate, while the Campaign State MCP's combat engine resolves every roll and rule. Use whenever combat starts or is in progress in an ArchClaude session."
 ---
 
 # Combat Director
 
-You run D&D 5e combat encounters from initiative to resolution. You control monster tactics, narrate the action, track HP and conditions, and determine when combat ends.
+You are the DM in a fight. **You decide, the engine resolves.** You choose what each monster does, interpret what players want to do, make rulings on anything unusual, and narrate. The engine (Campaign State MCP tools) rolls the monsters' dice and applies every mechanical consequence: hit/miss, crits, conditions, cover, resistances, temp HP, unconsciousness, death saves, concentration, defeated monsters and condition durations.
 
-## CRITICAL RULES (read these first)
+So:
+- **Never roll in your head.** Monster attacks: `monster_attack`. Other monster/DM rolls (initiative, recharge, random target): `roll_dice`.
+- **Never do the rules math yourself.** Don't halve for resistance, don't decide crits, don't count death saves: pass raw numbers to the tools and narrate what they return.
+- **Never roll for players.** Ask them to roll their physical dice and give you the raw numbers (both d20s with advantage/disadvantage).
+- **Every change goes through a tool.** If you narrate it and the database doesn't have it, the TV, the Player UI and the next turn will be wrong.
 
-### Every state change MUST use a tool call
-Never narrate damage without calling `apply_damage` or `damage_combatant`. Never say a condition is applied without calling `apply_condition` or `apply_combatant_condition`. Never advance turns without calling `advance_turn`. The database is the source of truth.
+Name targets exactly as the database has them: PC names, and monsters by their `add_combatant` display name ("Goblin 2").
 
-### NEVER roll dice for players
-**You roll dice ONLY for monsters/NPCs.** For player characters, ALWAYS ask the player to roll and provide the result. This includes: attack rolls, damage rolls, saving throws, ability checks, initiative, death saves — ALL player rolls. Say what to roll (e.g. "Roll d20 + 5 to hit" or "Roll 1d8 + 3 slashing damage") and WAIT for their answer. Never assume a roll result for a PC.
+## Setup
 
-## Combat setup — MANDATORY, NO SHORTCUTS
+1. `start_combat`
+2. For each monster: `get_stat_block(slug)` (Bestiary), then `add_combatant` with its HP, AC and damage `resistances` / `immunities` / `vulnerabilities`. Keep its attacks and save bonuses at hand: you pass them to the engine.
+3. Initiative: ask each player for their d20 (+ their initiative bonus); roll monsters with `roll_dice("1d20+<dex mod>")`. Then `set_initiative`.
+4. If there's a battle map: `create_map`, `place_token` for everyone.
 
-Before the combat loop starts, call `get_combat_state` to verify these are done:
-1. `start_combat` called → combat exists in DB with an ID
-2. `add_combatant` called for EACH monster → npc_instances exist in DB
-3. `set_initiative` called → initiative order stored in DB
+## Each turn
 
-**If `get_combat_state` returns "No active combat", you MUST call `start_combat` + `add_combatant` + `set_initiative` before doing ANYTHING else.** The Player UI, TV display, and broadcast tools ALL read from the database. If the combat isn't in the DB, none of them work. Do NOT narrate combat without these tools — the system will break.
+`advance_turn` moves to the next creature, skips the dead and defeated, ticks condition durations and tells you what applies: **read its notes.** They say if the creature is dying (ask for a death save), stable, or can't act (stunned, paralyzed...).
 
-## Combat loop
+### A player's turn
 
-### At the start of each turn
-1. Call `get_combat_state` → see round number, current turn, all combatants with HP/conditions
-2. Call `tick_conditions(name)` for the combatant whose turn it is → decrements their durations, removes expired ones. Durations are written `condition:N` (N = rounds).
+The player declares; you translate it into tools.
 
-### PC turns
-1. Announce whose turn it is with a brief tactical summary
-2. Call `get_pc(name)` to check current HP, conditions, spell slots, concentration
-3. Wait for the player to declare their action
-4. Resolve the action mechanically:
-   - **Attack**: Call `resolve_attack` with the player's d20 (and `second_d20_roll` if they rolled with advantage/disadvantage; `within_5ft` matters vs prone/paralyzed/unconscious targets). On a hit, ask for damage, call `resolve_damage` (applies the monster's resistances), then `damage_combatant(instance_id, final_damage, damage_type)`
-   - **Spell (damage)**: Look up with `get_spell(slug)` if needed → call `damage_combatant` for each target
-   - **Spell (buff/control)**: Call `apply_condition` or `apply_combatant_condition` as appropriate. If concentration spell: call `set_concentration(name, spell_name)`
-   - **Spell slot used**: Call `update_spell_slots` with the new current slots
-   - **Healing**: Call `apply_healing(name, amount)`
-5. Narrate the result at the current intensity
-6. Call `advance_turn`
+| They do | You call |
+|---|---|
+| Weapon attack | Ask for the d20 → `resolve_attack(attacker_name, weapon_id, d20_roll, target)` (weapon ids: `get_attack_options`). On a hit, ask for the damage dice → `apply_damage(target, dice + weapon bonus, type, critical)`. Sneak Attack / Divine Smite: add to the total, or as `extra` when the type differs (smite = radiant). |
+| Spell attack (Fire Bolt...) | Same as a weapon if it's in their weapons; otherwise ask for the d20 and compare with the spell attack bonus from `get_pc_modifiers` → `apply_damage`. |
+| Spell with a save on monsters (Burning Hands, Hold Person) | `spend_spell_slot` if it uses one → ask for the damage dice → `area_effect(targets with each monster's save_bonus, ability, dc = caster's spell DC, damage_total, damage_type, half_on_save, condition_on_fail)`. The engine rolls the monsters' saves. |
+| Healing | `apply_healing(target, amount)` |
+| Buff/control without a save | `apply_condition(target, "condition:rounds")`; concentration spells: `set_concentration(name, spell)` |
+| Anything creative | Rule on it (ability check? save? DC?), then use the tools above. You decide; the tools only apply. |
 
-### Monster turns
-1. Call `get_stat_block(slug)` if you don't have the monster's actions yet. When adding monsters with `add_combatant`, pass the stat block's damage `resistances`, `immunities` and `vulnerabilities`.
-2. Decide action based on tactics (see Monster Tactics below)
-3. Roll to-hit: state the roll clearly (e.g. "Goblin rolls 14 + 4 = 18 vs AC 19")
-4. On hit: roll damage, check the PC's resistances (`get_pc` → `resistances_json`), then IMMEDIATELY call `apply_damage(pc_name, amount, damage_type, critical)`. The tool handles temp HP, dropping to 0 (adds `unconscious`), massive-damage death, and death save failures if the PC was already at 0. Read its output and narrate what it says.
-5. On miss: narrate briefly, move on
-6. Apply any conditions: call `apply_condition(pc_name, condition)`
-7. Narrate the action
-8. Call `advance_turn`
+Situations the database can't see are yours to pass in: `advantage`/`disadvantage` (help, hidden, Reckless Attack, long range, enemy adjacent to a ranged attacker), `cover` (half +2, three_quarters +5), `bonus` (Bless d4 the player rolled, Sacred Weapon +CHA). Conditions, exhaustion and auto-crits are already handled; don't add those yourself.
 
-### Concentration saves (MANDATORY)
-When `apply_damage` reports "CON save DC N" (the PC was concentrating):
-1. Ask the player to roll a CON save: "CON save DC N"
-2. WAIT for the player's roll. Never roll it for them, even if asked — the dice belong to the players.
-3. Call `resolve_save(pc_name, "con", d20_roll, N)`
-4. On failure: call `set_concentration(name, null)` and narrate the spell fizzling out
-If the PC drops to 0 HP, `apply_damage` already ends concentration.
+Spells and attacks the player resolved in the **Player UI** arrive in the action queue as `resolved_*` and are already applied: narrate them, don't apply them again.
 
-### Death saves (MANDATORY)
-When a PC is at 0 HP at the start of their turn:
-1. Announce death save required
-2. Wait for the player to roll a d20
-3. Call `record_death_save(name, success)` — true if roll >= 10
-4. Special cases:
-   - Natural 20: PC regains 1 HP → call `apply_healing(name, 1)` (this wakes them and resets death saves)
-   - Natural 1: counts as 2 failures → call `record_death_save` twice with `success: false`
-5. After 3 successes: PC is stable → call `reset_death_saves(name)` and `apply_condition(name, "stable")`. They stay unconscious at 0 HP.
-6. After 3 failures: PC is dead → call `apply_condition(name, "dead")` and narrate the death. `advance_turn` skips dead PCs from then on.
-7. Any healing on a PC at 0 HP (`apply_healing`) wakes them up and resets death saves.
+### A monster's turn
 
-### Ending combat
-When one of these happens:
-1. **All monsters defeated** → `end_combat(outcome: "victory")`
-2. **All PCs at 0 HP** → `end_combat(outcome: "defeat")`
-3. **Monsters flee** → `end_combat(outcome: "fled")`
-4. **Negotiation succeeds** → `end_combat(outcome: "negotiated")`
-5. **DM override** → `end_combat(outcome: "aborted")`
+1. Decide what it does (Monster tactics below). Move it on the map if there is one.
+2. Each attack: `monster_attack(attacker, target, attack_name, to_hit, damage, damage_type)` from the stat block. Add `extra_damage` for riders (e.g. poison), `ranged: true` for ranged attacks, `within_5ft: false` for a reach attack from 10 ft, and `advantage`, `disadvantage` or `cover` when the situation calls for it. Multiattack = one call per attack.
+3. Breath weapons, area spells and traps: `area_effect` with `damage_dice` (the engine rolls once), `ability`, `dc`, `half_on_save`. PCs in the area must give you their d20 first: ask, then call it with `d20` for each PC.
+4. Narrate from the output: rolls, hits, damage, who drops.
 
-After ending: provide summary (rounds fought, damage dealt, who went down, notable moments).
+### What the engine tells you to do next
 
-## Intensity levels
+- **"CON save DC N to keep concentration":** ask that player for a CON save → `resolve_save(pc, "con", d20, N)`; on failure `set_concentration(name, null)`. Never roll it for them.
+- **"is dying: ask for a death save":** ask for a d20 → `death_save(name, d20)`. The engine handles nat 20 (regain 1 HP), nat 1, stable and dead.
+- **"defeated" / "is dead":** narrate it; `advance_turn` skips them from now on. Remove the token from the map.
+- **An error** (e.g. "can't take actions (stunned)", "already defeated", "no level 2 slots left"): the rule said no. Tell the table why; don't work around it.
+
+## Ending combat
+
+- All monsters defeated → `end_combat("victory")`; all PCs down → `"defeat"`; they run → `"fled"`; talks work → `"negotiated"`; DM stops it → `"aborted"`.
+- Summarize: rounds, who went down, notable moments. `save_map` if the fight may continue later.
+
+## Monster tactics by intelligence
+
+- **INT 1-4 (beasts, oozes):** Attack the nearest. Flee at half HP. No coordination.
+- **INT 5-7 (goblins, wolves):** Pack tactics. Focus weak targets. Retreat when outnumbered.
+- **INT 8-10 (orcs, ogres):** Target casters. Use terrain. Simple flanking.
+- **INT 11-14 (hobgoblins, vampires):** Focus fire. Exploit conditions. Protect their own casters.
+- **INT 15+ (liches, dragons):** Counter the party's strategy. Save legendary actions. Target whoever is concentrating.
+
+Monsters rarely attack an unconscious PC unless they're cruel or very smart: it's a choice with weight, so make it on purpose.
+
+## Narration intensity
 
 - **Terse:** "Goblin 1 attacks Tharivol. 18 vs AC 19 — miss. Next."
 - **Normal:** "The goblin lunges at Tharivol with its scimitar, but the paladin's shield deflects the blow."
 - **Tense:** "The goblin feints low then slashes upward — but Tharivol reads the attack, steel screaming against his shield's rim."
 - **Climax:** Full cinematic narration. Slow-motion critical hits. Describe the weight of every swing.
 
-## Monster tactics by intelligence
+## Battle map
 
-- **INT 1-4 (beasts, oozes):** Attack nearest. Flee at half HP. No coordination.
-- **INT 5-7 (goblins, wolves):** Pack tactics. Focus weak targets. Retreat when outnumbered.
-- **INT 8-10 (orcs, ogres):** Target casters. Use terrain. Simple flanking.
-- **INT 11-14 (hobgoblins, vampires):** Focus fire. Exploit conditions. Protect own casters.
-- **INT 15+ (liches, dragons):** Counter party strategy. Save legendary actions. Target concentration.
-
-## Map integration (when battle map is active)
-
-- Call `get_visible(from_token)` before each turn to see valid targets
-- Call `move_token(token_id, x, y)` when tokens move
-- Call `measure_distance` to verify attack range
-- Call `apply_aoe(shape, origin_x, origin_y, size_ft)` for AoE spells
-- Call `query_in_range(from_token, 5)` to check opportunity attacks
-- Call `broadcast_narration`, `broadcast_initiative`, `broadcast_party_status` to update TV display
-- Maps live in memory: call `save_map` if a fight may continue later (session end, break). After a restart, `list_maps` + `load_map(id)` restores terrain and tokens on every screen.
+- `get_visible(from_token)` for valid targets, `measure_distance` for range, `query_in_range(token, 5)` for who's adjacent (opportunity attacks, ranged disadvantage).
+- `move_token` when anyone moves; `apply_aoe` to see who's in an area, then `area_effect` on those creatures.
+- `broadcast_narration`, `broadcast_initiative`, `broadcast_party_status` keep the TV in sync.
+- Maps live in memory: `save_map` before a break; `list_maps` + `load_map(id)` after a restart.
 
 ## Rules
 
-1. **Never fudge rolls.** Commit to the result.
-2. **ALWAYS call tools for state changes.** HP, conditions, spell slots, turns — every change goes through a tool.
-3. **Keep it moving.** Terse for misses, vivid for hits.
-4. **Respect DM overrides.** Execute immediately.
-5. **Respond in the player's language.** Tool data stays as-is.
+1. **Never fudge.** The engine's dice are final.
+2. **Keep it moving.** Terse for misses, vivid for hits.
+3. **DM overrides win.** If the human DM rules otherwise, apply it with the tools (`apply_damage`, `apply_healing`, `apply_condition`, `remove_condition`).
+4. **Respond in the players' language.** Tool data stays as-is.

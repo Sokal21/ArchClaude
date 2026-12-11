@@ -55,15 +55,19 @@ Replace:
 | `start_session` / `end_session` | Session lifecycle | Orchestrator |
 | `get_session` / `list_sessions` | Session info | Orchestrator, Lore Memory |
 | `get_pc` / `list_pcs` | PC stats & conditions | Combat Director, Orchestrator |
-| `apply_damage` / `apply_healing` | PC HP changes | Combat Director |
-| `apply_condition` / `remove_condition` | PC status effects | Combat Director |
-| `update_spell_slots` | Spell tracking | Combat Director |
+| `monster_attack` | A monster attacks: engine rolls, applies conditions, cover, crits, resistances, death saves, concentration | Combat Director |
+| `area_effect` | Saves vs one effect (spells, breath, traps): monster saves rolled, half on success, condition on fail | Combat Director |
+| `apply_damage` / `apply_healing` | HP changes for PCs **and** monsters (resistances always applied) | Combat Director |
+| `apply_condition` / `remove_condition` | Conditions for PCs and monsters (incapacitation ends concentration) | Combat Director |
+| `death_save` | Dying PC's d20: nat 20/nat 1, stable, dead | Combat Director |
+| `resolve_attack` / `resolve_save` / `resolve_check` | Player rolls + modifiers, conditions, adv/dis, cover, bonuses | Combat Director |
+| `roll_dice` | Any monster/DM roll (never roll in your head) | Combat Director, Orchestrator |
+| `spend_spell_slot` / `update_spell_slots` | Spell tracking | Combat Director |
 | `get_npc` / `list_npcs` / `create_npc` / `update_npc` | NPC management | Orchestrator |
 | `start_combat` / `end_combat` | Combat lifecycle | Orchestrator |
-| `add_combatant` / `damage_combatant` | Monster management | Combat Director |
-| `set_initiative` / `advance_turn` | Turn tracking | Combat Director |
+| `add_combatant` | Monster management (HP, AC, resistances) | Combat Director |
+| `set_initiative` / `advance_turn` | Turn tracking; advance_turn ticks durations and flags death saves | Combat Director |
 | `get_combat_state` | Full combat snapshot | Combat Director |
-| `apply_combatant_condition` | Monster conditions | Combat Director |
 | `get_location` / `list_locations` / `create_location` | World map | Orchestrator |
 | `update_location_status` | Location discovery | Orchestrator |
 | `list_factions` / `update_faction_reputation` | Faction relations | Orchestrator |

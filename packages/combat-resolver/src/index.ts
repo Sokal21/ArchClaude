@@ -25,10 +25,11 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import {
   CampaignDB, migrate,
-  PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL, SessionDAL,
-  resolveAttack, resolveDamage, resolveSave, resolveCheck,
-  parseConditions, getAbilityMod,
+  PCDAL, CombatDAL, PCEquipmentDAL, ActionQueueDAL, EventDAL, SessionDAL, CombatEngine,
+  resolveAttack, resolveSave, resolveCheck,
+  parseConditions, getAbilityMod, defaultWithin5ft,
   CONDITION_EFFECTS, SKILL_ABILITIES, spellcastingStats,
+  type Cover, type TargetRef,
 } from "@archclaude/state";
 import type { AbilityName } from "@archclaude/shared";
 import { resolveCampaignDir, findRepoRoot, EVENT_TYPES } from "@archclaude/shared";
@@ -58,6 +59,9 @@ async function main() {
   const combatDal = new CombatDAL(db.db);
   const equipDal = new PCEquipmentDAL(db.db);
   const queueDal = new ActionQueueDAL(db.db);
+  const engine = new CombatEngine(db.db);
+  const targetRef = (type: string | undefined, id: number): TargetRef =>
+    ({ kind: type === "pc" ? "pc" : "npc_instance", id });
   const eventDal = new EventDAL(db.db);
   const sessionDal = new SessionDAL(db.db);
 
@@ -258,46 +262,35 @@ async function main() {
 
       // ── POST /api/attack ──
       if (path === "/api/attack" && req.method === "POST") {
-        const { pc_name, weapon_id, d20_roll, second_d20_roll, target_id, target_type, advantage, disadvantage, within_5ft } = body as {
+        const { pc_name, weapon_id, d20_roll, second_d20_roll, target_id, target_type, advantage, disadvantage, within_5ft, cover, bonus } = body as {
           pc_name: string; weapon_id: number; d20_roll: number; second_d20_roll?: number;
           target_id: number; target_type: "npc_instance" | "pc";
-          advantage?: boolean; disadvantage?: boolean; within_5ft?: boolean;
+          advantage?: boolean; disadvantage?: boolean; within_5ft?: boolean; cover?: Cover; bonus?: number;
         };
 
         const pc = pcDal.getByName(pc_name as string);
         if (!pc) return json({ error: "PC not found" });
+        engine.assertCanAct({ kind: "pc", id: pc.id });
 
         const weapons = equipDal.listWeapons(pc.id);
         const weapon = weapons.find((w) => w.id === weapon_id);
         if (!weapon) return json({ error: "Weapon not found" });
 
-        // Get target AC and conditions
-        let targetAc: number;
-        let targetConditions: string[] = [];
-        if (target_type === "npc_instance") {
-          const inst = combatDal.getInstance(target_id);
-          if (!inst) return json({ error: "Target not found" });
-          targetAc = inst.ac;
-          targetConditions = parseConditions(inst.conditions_json);
-        } else {
-          const targetPc = pcDal.getById(target_id);
-          if (!targetPc) return json({ error: "Target PC not found" });
-          targetAc = targetPc.ac;
-          targetConditions = parseConditions(targetPc.conditions_json);
-        }
-
-        const attackerConditions = parseConditions(pc.conditions_json);
+        const target = engine.get(targetRef(target_type, target_id));
+        if (target.out) return json({ error: `${target.name} is already down` });
 
         const attackResult = resolveAttack({
           d20_roll: d20_roll as number,
           second_d20_roll,
-          within_5ft: within_5ft ?? (weapon.range_normal == null ? true : undefined),
+          within_5ft: within_5ft ?? defaultWithin5ft(weapon),
           to_hit_modifier: weapon.to_hit,
-          target_ac: targetAc,
-          attacker_conditions: attackerConditions,
-          target_conditions: targetConditions,
+          target_ac: target.ac,
+          attacker_conditions: parseConditions(pc.conditions_json),
+          target_conditions: target.conditions,
           has_advantage: advantage as boolean,
           has_disadvantage: disadvantage as boolean,
+          cover,
+          bonus,
         });
 
         const result: Record<string, unknown> = {
@@ -311,6 +304,7 @@ async function main() {
           type: "attack",
           attacker: pc_name,
           weapon: weapon.name,
+          target: target.name,
           result: attackResult,
         });
 
@@ -318,72 +312,44 @@ async function main() {
       }
 
       // ── POST /api/damage ──
+      // Same damage path as Claude's apply_damage: resistances, temp HP,
+      // death saves, concentration, defeated monsters.
       if (path === "/api/damage" && req.method === "POST") {
-        const { damage_roll, damage_bonus, damage_type, is_critical, target_id, target_type } = body as {
+        const { damage_roll, damage_bonus, damage_type, is_critical, target_id, target_type, extra } = body as {
           damage_roll: number; damage_bonus: number; damage_type: string;
           is_critical?: boolean; target_id: number; target_type: "npc_instance" | "pc";
+          extra?: { amount: number; type: string }[];
         };
-
-        let resistances: string[] = [];
-        let immunities: string[] = [];
-        let vulnerabilities: string[] = [];
-        let targetName = "";
-        if (target_type === "pc") {
-          const targetPc = pcDal.getById(target_id);
-          if (!targetPc) return json({ error: "Target PC not found" });
-          resistances = targetPc.resistances_json ?? [];
-          immunities = targetPc.immunities_json ?? [];
-          targetName = targetPc.name;
-        } else {
-          const inst = combatDal.getInstance(target_id);
-          if (!inst) return json({ error: "Target not found" });
-          resistances = inst.resistances_json ?? [];
-          immunities = inst.immunities_json ?? [];
-          vulnerabilities = inst.vulnerabilities_json ?? [];
-          targetName = inst.display_name;
-        }
-
-        const dmgResult = resolveDamage({
-          damage_roll: damage_roll as number,
-          damage_bonus: (damage_bonus as number) || 0,
-          damage_type: damage_type as string,
-          is_critical: is_critical ?? false,
-          target_resistances: resistances,
-          target_immunities: immunities,
-          target_vulnerabilities: vulnerabilities,
-        });
-
-        // Apply damage to target
-        let outcome: Record<string, unknown> = {};
-        if (target_type === "npc_instance") {
-          const inst = combatDal.getInstance(target_id)!;
-          const newHp = Math.max(0, inst.current_hp - dmgResult.final_damage);
-          combatDal.updateInstance(target_id, { current_hp: newHp, defeated: newHp === 0 });
-          outcome = { hp: newHp, max_hp: inst.max_hp, defeated: newHp === 0 };
-        } else {
-          const out = pcDal.applyDamage(target_id, dmgResult.final_damage, { critical: is_critical });
-          outcome = {
-            hp: out.pc.current_hp, max_hp: out.pc.max_hp, dropped_to_zero: out.dropped_to_zero,
-            died: out.died, concentration_dc: out.concentration_dc, notes: out.notes,
-          };
-        }
+        if (!damage_type) return json({ error: "damage_type is required" });
+        const amount = Math.max(0, (Number(damage_roll) || 0) + (Number(damage_bonus) || 0));
+        const report = engine.dealDamage(
+          targetRef(target_type, target_id),
+          [{ amount, type: damage_type }, ...(extra ?? [])],
+          { critical: is_critical },
+        );
+        const outcome = {
+          hp: report.hp, max_hp: report.max_hp, defeated: report.defeated, dropped_to_zero: report.dropped_to_zero,
+          died: report.died, concentration_dc: report.concentration_dc, notes: report.notes,
+        };
+        const damage = { total_before_resistance: amount, final_damage: report.total, parts: report.parts, notes: report.notes };
 
         reportResolved({
           type: "damage",
           target_id,
           target_type,
-          target: targetName,
-          damage: dmgResult,
+          target: report.target,
+          damage,
           outcome,
         });
 
-        return json({ damage: dmgResult, outcome });
+        return json({ damage, outcome });
       }
 
       // ── POST /api/save ──
       if (path === "/api/save" && req.method === "POST") {
-        const { pc_name, ability, d20_roll, dc } = body as {
-          pc_name: string; ability: string; d20_roll: number; dc: number;
+        const { pc_name, ability, d20_roll, second_d20_roll, dc, advantage, disadvantage, bonus } = body as {
+          pc_name: string; ability: string; d20_roll: number; second_d20_roll?: number; dc: number;
+          advantage?: boolean; disadvantage?: boolean; bonus?: number;
         };
 
         const pc = pcDal.getByName(pc_name as string);
@@ -399,6 +365,7 @@ async function main() {
           proficient_saves: profSaves,
           dc: dc as number,
           active_conditions: conditions,
+          second_d20_roll, has_advantage: advantage, has_disadvantage: disadvantage, bonus,
         });
 
         reportResolved({
@@ -413,8 +380,9 @@ async function main() {
 
       // ── POST /api/check ──
       if (path === "/api/check" && req.method === "POST") {
-        const { pc_name, skill, d20_roll } = body as {
-          pc_name: string; skill: string; d20_roll: number;
+        const { pc_name, skill, d20_roll, second_d20_roll, advantage, disadvantage, bonus } = body as {
+          pc_name: string; skill: string; d20_roll: number; second_d20_roll?: number;
+          advantage?: boolean; disadvantage?: boolean; bonus?: number;
         };
 
         const pc = pcDal.getByName(pc_name as string);
@@ -429,6 +397,7 @@ async function main() {
           pc,
           proficient_skills: profSkills,
           active_conditions: conditions,
+          second_d20_roll, has_advantage: advantage, has_disadvantage: disadvantage, bonus,
         });
 
         reportResolved({ type: "check", pc: pc_name, skill, result });
@@ -439,14 +408,16 @@ async function main() {
       // Spends the slot and computes spell attack / save DC; Claude resolves
       // the effect (it gets the cast through the action queue).
       if (path === "/api/spell" && req.method === "POST") {
-        const { pc_name, spell_name, level, target_id, target_type, attack_d20, effect_roll, notes } = body as {
+        const { pc_name, spell_name, level, target_id, target_type, attack_d20, second_d20, advantage, disadvantage, cover, effect_roll, notes } = body as {
           pc_name: string; spell_name: string; level?: number;
           target_id?: number; target_type?: "npc_instance" | "pc";
-          attack_d20?: number; effect_roll?: number; notes?: string;
+          attack_d20?: number; second_d20?: number; advantage?: boolean; disadvantage?: boolean; cover?: Cover;
+          effect_roll?: number; notes?: string;
         };
         const pc = pcDal.getByName(pc_name);
         if (!pc) return json({ error: "PC not found" });
         if (!spell_name) return json({ error: "spell_name is required" });
+        engine.assertCanAct({ kind: "pc", id: pc.id });
 
         const slotLevel = Math.max(0, Math.floor(level ?? 0));
         if (slotLevel > 0) {
@@ -460,26 +431,23 @@ async function main() {
         }
 
         const casting = spellcastingStats(pc);
-        let targetName: string | undefined;
-        let targetAc: number | undefined;
-        if (target_id && target_type === "npc_instance") {
-          const inst = combatDal.getInstance(target_id);
-          targetName = inst?.display_name;
-          targetAc = inst?.ac;
-        } else if (target_id && target_type === "pc") {
-          const t = pcDal.getById(target_id);
-          targetName = t?.name;
-          targetAc = t?.ac;
-        }
+        // Spell attacks go through the same attack rules as weapons
+        // (conditions, exhaustion, cover, advantage/disadvantage).
+        const target = target_id ? engine.get(targetRef(target_type, target_id)) : undefined;
+        const targetName = target?.name;
         const attack =
-          attack_d20 && casting
-            ? {
-                d20: attack_d20,
-                total: attack_d20 + casting.attack_bonus,
-                vs_ac: targetAc,
-                hit: targetAc === undefined ? undefined : attack_d20 === 20 || (attack_d20 !== 1 && attack_d20 + casting.attack_bonus >= targetAc),
-                critical: attack_d20 === 20,
-              }
+          attack_d20 && casting && target
+            ? resolveAttack({
+                d20_roll: attack_d20,
+                second_d20_roll: second_d20,
+                to_hit_modifier: casting.attack_bonus,
+                target_ac: target.ac,
+                attacker_conditions: parseConditions(pc.conditions_json),
+                target_conditions: target.conditions,
+                has_advantage: advantage,
+                has_disadvantage: disadvantage,
+                cover,
+              })
             : undefined;
 
         const cast = {
@@ -533,7 +501,8 @@ async function main() {
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Not found" }));
     } catch (err) {
-      res.writeHead(500, { "Content-Type": "application/json" });
+      // Rule violations (can't act, already down, no slots...) come back as 400 with the reason.
+      res.writeHead(400, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: (err as Error).message }));
     }
   });

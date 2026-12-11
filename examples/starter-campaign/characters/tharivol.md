@@ -9,7 +9,7 @@ max_hp: 28
 ac: 19
 initiative_bonus: 0
 speed_walk: 30
-saves: ["WIS +4", "CHA +5"]
+saves: ["WIS +3", "CHA +5"]
 resistances: []
 immunities: []
 senses: ["darkvision 60 ft"]

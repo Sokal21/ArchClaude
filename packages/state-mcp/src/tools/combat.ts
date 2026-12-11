@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CampaignDB } from "@archclaude/state";
-import { CombatDAL, SessionDAL, PCDAL, EventDAL } from "@archclaude/state";
+import { CombatDAL, SessionDAL, PCDAL, EventDAL, CombatEngine } from "@archclaude/state";
 import { EVENT_TYPES } from "@archclaude/shared";
 import type { InitiativeEntry, CombatIntensity } from "@archclaude/shared";
 
@@ -10,6 +10,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
   const sessionDal = new SessionDAL(db.db);
   const pcDal = new PCDAL(db.db);
   const eventDal = new EventDAL(db.db);
+  const engine = new CombatEngine(db.db);
 
   server.registerTool(
     "start_combat",
@@ -120,7 +121,8 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
 
       // Sort by initiative (highest first)
       const sorted = [...order].sort((a, b) => b.init - a.init) as InitiativeEntry[];
-      combatDal.updateCombat(combat.id, { initiative_json: sorted, current_turn: 0 });
+      combatDal.updateCombat(combat.id, { initiative_json: sorted, current_turn: 0, round_number: 1 });
+      const first = sorted[0] ? engine.startTurn({ kind: sorted[0].actor_kind, id: sorted[0].actor_id }) : undefined;
 
       // Build a readable initiative list
       const lines = sorted.map((entry, i) => {
@@ -137,7 +139,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
       return {
         content: [{
           type: "text",
-          text: `Initiative set (Round 1):\n${lines.join("\n")}`,
+          text: `Initiative set (Round 1):\n${lines.join("\n")}${first?.notes.length ? `\n\n${first.notes.join("\n")}` : ""}`,
         }],
       };
     },
@@ -193,7 +195,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
 
   server.registerTool(
     "advance_turn",
-    { description: "Advance to the next turn in initiative order. Wraps to round+1 when the order cycles." },
+    { description: "Advance to the next turn. Skips dead PCs and defeated monsters, ticks the new creature's condition durations, and says what it must do (death save) or can't do (stunned...). Wraps to round+1." },
     async () => {
       const combat = combatDal.getActive();
       if (!combat || !combat.initiative_json) {
@@ -223,6 +225,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
 
       combatDal.updateCombat(combat.id, { current_turn: nextTurn, round_number: round });
       const current = order[nextTurn];
+      const turn = engine.startTurn({ kind: current.actor_kind, id: current.actor_id });
 
       let actorName: string;
       if (current.actor_kind === "pc") {
@@ -245,63 +248,7 @@ export function registerCombatTools(server: McpServer, db: CampaignDB) {
       return {
         content: [{
           type: "text",
-          text: `Round ${round}, Turn: ${actorName} (${current.actor_kind} #${current.actor_id}, init ${current.init})${skipped.length ? `\nSkipped (defeated/dead): ${skipped.join(", ")}` : ""}`,
-        }],
-      };
-    },
-  );
-
-  server.registerTool(
-    "damage_combatant",
-    {
-      description: "Apply damage to a monster/NPC instance in combat. Marks as defeated at 0 HP.",
-      inputSchema: {
-        instance_id: z.number().describe("NPC instance ID"),
-        amount: z.number().positive(),
-        damage_type: z.string().optional(),
-      },
-    },
-    async ({ instance_id, amount, damage_type }) => {
-      const inst = combatDal.getInstance(instance_id);
-      if (!inst) {
-        return { content: [{ type: "text", text: `Instance #${instance_id} not found.` }] };
-      }
-
-      const newHp = Math.max(0, inst.current_hp - amount);
-      const defeated = newHp === 0;
-      const updated = combatDal.updateInstance(instance_id, { current_hp: newHp, defeated });
-
-      const dmgInfo = damage_type ? `${amount} ${damage_type}` : `${amount}`;
-      let text = `${inst.display_name} takes ${dmgInfo} damage. HP: ${updated.current_hp}/${updated.max_hp}`;
-      if (defeated) text += ` — DEFEATED!`;
-
-      return { content: [{ type: "text", text }] };
-    },
-  );
-
-  server.registerTool(
-    "apply_combatant_condition",
-    {
-      description: "Apply a condition to a monster/NPC instance.",
-      inputSchema: {
-        instance_id: z.number(),
-        condition: z.string().describe("Condition (e.g. 'stunned:1', 'prone')"),
-      },
-    },
-    async ({ instance_id, condition }) => {
-      const inst = combatDal.getInstance(instance_id);
-      if (!inst) {
-        return { content: [{ type: "text", text: `Instance #${instance_id} not found.` }] };
-      }
-      const conditions = [...(inst.conditions_json ?? [])];
-      const condName = condition.split(":")[0];
-      const filtered = conditions.filter((c) => c.split(":")[0] !== condName);
-      filtered.push(condition);
-      combatDal.updateInstance(instance_id, { conditions_json: filtered });
-      return {
-        content: [{
-          type: "text",
-          text: `${inst.display_name} is now ${condition}. Conditions: [${filtered.join(", ")}]`,
+          text: `Round ${round}, Turn: ${actorName} (${current.actor_kind} #${current.actor_id}, init ${current.init})${skipped.length ? `\nSkipped (defeated/dead): ${skipped.join(", ")}` : ""}${turn.notes.length ? `\n${turn.notes.join("\n")}` : ""}`,
         }],
       };
     },

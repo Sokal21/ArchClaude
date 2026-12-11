@@ -180,3 +180,6 @@ h3 { color: #888; font-size: 11px; text-transform: uppercase; margin-bottom: 6px
   #pc-selector { flex-direction: row; flex-wrap: wrap; }
   .pc-select-btn { flex: 1; min-width: 100px; }
 }
+
+/* Generic: elements toggled from JS (second d20, damage phase...) */
+.hidden { display: none !important; }

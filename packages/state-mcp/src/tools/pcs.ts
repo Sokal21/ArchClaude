@@ -42,110 +42,6 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   );
 
   server.registerTool(
-    "apply_damage",
-    {
-      description: "Apply damage to a PC (after resistances). Temp HP absorbs first; handles dropping to 0 (unconscious), massive-damage death, death save failures when hit at 0 HP, and tells you the concentration save DC.",
-      inputSchema: {
-        name: z.string().describe("PC name"),
-        amount: z.number().positive().describe("Damage amount"),
-        damage_type: z.string().optional().describe("Damage type (slashing, fire, etc)"),
-        critical: z.boolean().optional().describe("Critical hit (counts as 2 death save failures if the PC is at 0 HP)"),
-      },
-    },
-    async ({ name, amount, damage_type, critical }) => {
-      const pc = dal.getByName(name);
-      if (!pc) {
-        return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      }
-      const out = dal.applyDamage(pc.id, amount, { critical });
-      const dmgInfo = damage_type ? `${amount} ${damage_type} damage` : `${amount} damage`;
-      const lines = [`${name} takes ${dmgInfo}. HP: ${out.pc.current_hp}/${out.pc.max_hp}`, ...out.notes];
-      if (out.concentration_dc) lines.push(`→ Ask ${name} for a CON save (DC ${out.concentration_dc}); on failure call set_concentration(name, null).`);
-      return { content: [{ type: "text", text: lines.join("\n") }] };
-    },
-  );
-
-  server.registerTool(
-    "apply_healing",
-    {
-      description: "Heal a PC (capped at max_hp). Healing from 0 HP removes unconscious and resets death saves. Dead PCs can't be healed.",
-      inputSchema: {
-        name: z.string().describe("PC name"),
-        amount: z.number().positive().describe("Healing amount"),
-      },
-    },
-    async ({ name, amount }) => {
-      const pc = dal.getByName(name);
-      if (!pc) {
-        return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      }
-      const updated = dal.applyHealing(pc.id, amount);
-      return {
-        content: [{
-          type: "text",
-          text: `${name} healed for ${amount}. HP: ${updated.current_hp}/${updated.max_hp}`,
-        }],
-      };
-    },
-  );
-
-  server.registerTool(
-    "apply_condition",
-    {
-      description: "Apply a condition to a PC (e.g. 'poisoned:2' for 2 turns, or 'prone').",
-      inputSchema: {
-        name: z.string().describe("PC name"),
-        condition: z.string().describe("Condition string (e.g. 'poisoned:2', 'prone')"),
-      },
-    },
-    async ({ name, condition }) => {
-      const pc = dal.getByName(name);
-      if (!pc) {
-        return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      }
-      const conditions = [...(pc.conditions_json ?? [])];
-      // Replace existing condition of same type
-      const condName = condition.split(":")[0];
-      const filtered = conditions.filter((c) => c.split(":")[0] !== condName);
-      filtered.push(condition);
-      const updated = dal.update(pc.id, { conditions_json: filtered });
-      return {
-        content: [{
-          type: "text",
-          text: `${name} is now ${condition}. Conditions: ${JSON.stringify(updated.conditions_json)}`,
-        }],
-      };
-    },
-  );
-
-  server.registerTool(
-    "remove_condition",
-    {
-      description: "Remove a condition from a PC.",
-      inputSchema: {
-        name: z.string().describe("PC name"),
-        condition: z.string().describe("Condition name to remove (e.g. 'poisoned', 'prone')"),
-      },
-    },
-    async ({ name, condition }) => {
-      const pc = dal.getByName(name);
-      if (!pc) {
-        return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      }
-      const conditions = (pc.conditions_json ?? []).filter(
-        (c) => c.split(":")[0] !== condition,
-      );
-      const updated = dal.update(pc.id, { conditions_json: conditions });
-      return {
-        content: [{
-          type: "text",
-          text: `Removed ${condition} from ${name}. Conditions: ${JSON.stringify(updated.conditions_json)}`,
-        }],
-      };
-    },
-  );
-
-  server.registerTool(
     "update_spell_slots",
     {
       description: "Update a PC's spell slot usage. Provide the current slots remaining.",
@@ -174,28 +70,6 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   // ── Death saves ──
 
   server.registerTool(
-    "record_death_save",
-    {
-      description: "Record a death saving throw for a PC at 0 HP. 3 successes = stabilize, 3 failures = death.",
-      inputSchema: {
-        name: z.string().describe("PC name"),
-        success: z.boolean().describe("true = success, false = failure"),
-      },
-    },
-    async ({ name, success }) => {
-      const pc = dal.getByName(name);
-      if (!pc) return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      const updated = dal.recordDeathSave(pc.id, success);
-      const s = updated.death_save_successes;
-      const f = updated.death_save_failures;
-      let status = `${name} death saves: ${s} success, ${f} failure`;
-      if (s >= 3) status += " — STABILIZED!";
-      if (f >= 3) status += " — DEAD.";
-      return { content: [{ type: "text", text: status }] };
-    },
-  );
-
-  server.registerTool(
     "reset_death_saves",
     {
       description: "Reset a PC's death save counters (after stabilizing, healing, or long rest).",
@@ -214,19 +88,24 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   server.registerTool(
     "long_rest",
     {
-      description: "Apply long rest to a PC: restore HP to max, reset spell slots, clear conditions, reset death saves.",
+      description: "Apply a long rest to a PC (5e 2014): needs at least 1 HP; restores HP and spell slots, lowers exhaustion by 1, resets death saves, ends concentration. Other conditions stay. Hit dice aren't tracked.",
       inputSchema: { name: z.string() },
     },
     async ({ name }) => {
       const pc = dal.getByName(name);
       if (!pc) return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      const updated = dal.longRest(pc.id);
-      return {
-        content: [{
-          type: "text",
-          text: `${name} long rest complete. HP: ${updated.current_hp}/${updated.max_hp}. Spell slots restored. Conditions cleared.`,
-        }],
-      };
+      try {
+        const { pc: updated, notes } = dal.longRest(pc.id);
+        const conds = updated.conditions_json?.length ? ` Conditions still active: ${updated.conditions_json.join(", ")}.` : "";
+        return {
+          content: [{
+            type: "text",
+            text: [`${name} long rest complete. HP: ${updated.current_hp}/${updated.max_hp}. Spell slots restored.${conds}`, ...notes].join("\n"),
+          }],
+        };
+      } catch (err) {
+        return { content: [{ type: "text", text: `Error: ${(err as Error).message}` }], isError: true };
+      }
     },
   );
 
@@ -242,7 +121,12 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
     async ({ name, hit_dice_healing }) => {
       const pc = dal.getByName(name);
       if (!pc) return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      const updated = dal.shortRest(pc.id, hit_dice_healing);
+      let updated;
+      try {
+        updated = dal.shortRest(pc.id, hit_dice_healing);
+      } catch (err) {
+        return { content: [{ type: "text", text: `Error: ${(err as Error).message}` }], isError: true };
+      }
       return {
         content: [{
           type: "text",
@@ -253,24 +137,6 @@ export function registerPCTools(server: McpServer, db: CampaignDB) {
   );
 
   // ── Condition tick ──
-
-  server.registerTool(
-    "tick_conditions",
-    {
-      description: "Decrement duration-based conditions by 1 round for a PC. Removes expired conditions. Call at the start of each round.",
-      inputSchema: { name: z.string() },
-    },
-    async ({ name }) => {
-      const pc = dal.getByName(name);
-      if (!pc) return { content: [{ type: "text", text: `PC "${name}" not found.` }] };
-      const result = dal.tickConditions(pc.id);
-      let text = `${name} conditions ticked.`;
-      if (result.removed.length > 0) text += ` Expired: ${result.removed.join(", ")}.`;
-      if (result.remaining.length > 0) text += ` Active: ${result.remaining.join(", ")}.`;
-      else text += " No active conditions.";
-      return { content: [{ type: "text", text }] };
-    },
-  );
 
   // ── Concentration ──
 

@@ -58,6 +58,30 @@
             <label>d20 roll:</label>
             <input type="number" id="attack-roll" min="1" max="20" placeholder="Your d20 result">
           </div>
+          <div class="roll-group">
+            <label>Roll mode:</label>
+            <select id="attack-mode" onchange="toggleSecondDie('attack')">
+              <option value="">Normal</option>
+              <option value="adv">Advantage</option>
+              <option value="dis">Disadvantage</option>
+            </select>
+          </div>
+          <div class="roll-group hidden" id="attack-roll2-group">
+            <label>Second d20:</label>
+            <input type="number" id="attack-roll2" min="1" max="20" placeholder="Your other d20">
+          </div>
+          <div class="roll-group">
+            <label>Bonus:</label>
+            <input type="number" id="attack-bonus" placeholder="Bless d4, etc. (optional)">
+          </div>
+          <div class="roll-group">
+            <label>Target cover:</label>
+            <select id="attack-cover">
+              <option value="none">None</option>
+              <option value="half">Half (+2 AC)</option>
+              <option value="three_quarters">Three-quarters (+5 AC)</option>
+            </select>
+          </div>
           <button class="submit-btn" onclick="submitAttack()">Resolve Attack</button>
 
           <!-- Damage phase (shown after a hit) -->
@@ -92,6 +116,18 @@
             <input type="number" id="spell-roll" min="1" max="20" placeholder="Raw d20">
           </div>
           <div class="roll-group">
+            <label>Roll mode:</label>
+            <select id="spell-mode" onchange="toggleSecondDie('spell')">
+              <option value="">Normal</option>
+              <option value="adv">Advantage</option>
+              <option value="dis">Disadvantage</option>
+            </select>
+          </div>
+          <div class="roll-group hidden" id="spell-roll2-group">
+            <label>Second d20:</label>
+            <input type="number" id="spell-roll2" min="1" max="20" placeholder="Your other d20">
+          </div>
+          <div class="roll-group">
             <label>Effect (dmg/heal):</label>
             <input type="number" id="spell-effect" placeholder="Dice total">
           </div>
@@ -113,6 +149,22 @@
             <input type="number" id="save-roll" min="1" max="20" placeholder="Your d20 result">
           </div>
           <div class="roll-group">
+            <label>Roll mode:</label>
+            <select id="save-mode" onchange="toggleSecondDie('save')">
+              <option value="">Normal</option>
+              <option value="adv">Advantage</option>
+              <option value="dis">Disadvantage</option>
+            </select>
+          </div>
+          <div class="roll-group hidden" id="save-roll2-group">
+            <label>Second d20:</label>
+            <input type="number" id="save-roll2" min="1" max="20" placeholder="Your other d20">
+          </div>
+          <div class="roll-group">
+            <label>Bonus:</label>
+            <input type="number" id="save-bonus" placeholder="Bless d4, aura... (optional)">
+          </div>
+          <div class="roll-group">
             <label>DC:</label>
             <input type="number" id="save-dc" placeholder="Difficulty class">
           </div>
@@ -125,6 +177,22 @@
           <div class="roll-group">
             <label>d20 roll:</label>
             <input type="number" id="check-roll" min="1" max="20" placeholder="Your d20 result">
+          </div>
+          <div class="roll-group">
+            <label>Roll mode:</label>
+            <select id="check-mode" onchange="toggleSecondDie('check')">
+              <option value="">Normal</option>
+              <option value="adv">Advantage</option>
+              <option value="dis">Disadvantage</option>
+            </select>
+          </div>
+          <div class="roll-group hidden" id="check-roll2-group">
+            <label>Second d20:</label>
+            <input type="number" id="check-roll2" min="1" max="20" placeholder="Your other d20">
+          </div>
+          <div class="roll-group">
+            <label>Bonus:</label>
+            <input type="number" id="check-bonus" placeholder="Guidance d4, etc. (optional)">
           </div>
           <button class="submit-btn" onclick="submitCheck()">Resolve Check</button>
         </div>
