@@ -1,0 +1,29 @@
+{
+  "name": "@archclaude/rules",
+  "version": "0.1.0",
+  "private": true,
+  "description": "D&D 5e (2014) character-building rules: SRD 5.1 data + homebrew, and an engine that turns choices into a validated sheet.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "data"],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src/",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.17",
+    "eslint": "^9.27.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
