@@ -15,4 +15,4 @@ const port = portIdx !== -1 && process.argv[portIdx + 1] ? parseInt(process.argv
 const hubIdx = process.argv.indexOf("--hub-port");
 const hubPort = hubIdx !== -1 ? parseInt(process.argv[hubIdx + 1], 10) : 3100;
 
-serveStatic({ publicDir: join(__dirname, "public"), port, hubPort, name: "TV Display" });
+serveStatic({ publicDir: join(__dirname, "public"), port, hubPort, name: "TV Display", tts: true });

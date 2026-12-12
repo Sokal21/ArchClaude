@@ -79,7 +79,7 @@ function proxyUpgrade(req, socket, head, port) {
   socket.on("error", () => upstream.destroy());
 }
 
-export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3100, tablePort, https }) {
+export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3100, tablePort, https, tts = false }) {
   const root = resolve(publicDir);
 
   const handler = async (req, res) => {
@@ -87,6 +87,10 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
     // The table (seats) lives in the DM console; only these routes are exposed from it.
     if (tablePort && ["/api/table", "/api/table/claim", "/api/table/release"].includes(pathname)) {
       return proxyHttp(req, res, tablePort, "The DM console is not running");
+    }
+    if (tts && (pathname === "/tts" || pathname === "/tts/voices")) {
+      const { handleTts } = await import("./tts.mjs");
+      if (await handleTts(req, res, pathname)) return;
     }
     if (pathname.startsWith("/api/")) return proxyHttp(req, res, apiPort);
 

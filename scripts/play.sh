@@ -129,6 +129,11 @@ echo "  Player UI:   http://localhost:3400"
 [ -n "$LAN_IP" ] && echo "  On phones:   http://$LAN_IP:3400"
 [ -n "$LAN_IP" ] && [ -f "$TLS_DIR/cert.pem" ] && echo "  With voice:  https://$LAN_IP:3443   (accept the certificate warning once)"
 echo "  TV Display:  http://localhost:3200"
+if command -v edge-tts >/dev/null 2>&1 || [ -x "$HOME/.local/bin/edge-tts" ]; then
+echo "               Click 'Activar voz del narrador' on the TV to hear the DM."
+else
+echo "               Narrator voice off: install it with 'uv tool install edge-tts'."
+fi
 echo "  Table PIN:   $PIN   (players enter it once in the Player UI)"
 echo ""
 if [ "$DM_ENABLED" = "1" ]; then

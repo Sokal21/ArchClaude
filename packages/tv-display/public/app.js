@@ -48,6 +48,7 @@ let wasConnected = false;
 function connect() {
   ws = new WebSocket(WS_URL);
   ws.onopen = () => {
+    narrator.speakFrom = Date.now() + 1500; // the hub replays recent narration first
     if (wasConnected) addNote("The chronicle is listening again.");
     wasConnected = true;
   };
@@ -79,7 +80,7 @@ function handleEvent(event) {
       document.getElementById("dm-thinking").classList.toggle("hidden", event.payload?.state !== "thinking");
       break;
     case "narration_text":
-      addPassage(event.payload.text, event.payload.intensity);
+      speak(event.payload.text, event.payload.intensity, addPassage(event.payload.text, event.payload.intensity));
       break;
     case "combat_action_resolved":
       formatCombatResult(event.payload);
@@ -171,6 +172,7 @@ function addPassage(text, intensity) {
   }
   p.textContent = text;
   append(p);
+  return p;
 }
 
 function addMarginalia(html) {
@@ -370,3 +372,132 @@ function render() {
 document.fonts?.ready.then(() => { fitMap(); render(); });
 
 connect();
+
+// ── The narrator's voice ──
+//
+// Each narration passage is read aloud through the TV's speakers. The server
+// turns one sentence at a time into speech (edge-tts), so the first words play
+// while the rest are still being generated. Browsers only allow sound after a
+// click, hence the button.
+
+const narrator = {
+  on: false,
+  voice: null,
+  queue: [],
+  playing: false,
+  gen: 0,
+  audio: new Audio(),
+  speakFrom: Infinity, // narration replayed when the TV (re)connects is not read again
+};
+const narratorBtn = document.getElementById("narrator-toggle");
+const narratorVoice = document.getElementById("narrator-voice");
+
+function store(key, value) { try { localStorage.setItem(key, value); } catch { /* no storage */ } }
+function recall(key) { try { return localStorage.getItem(key); } catch { return null; } }
+
+function setNarrator(on) {
+  narrator.on = on;
+  narratorBtn.setAttribute("aria-pressed", String(on));
+  narratorBtn.textContent = on ? "Voz del narrador: activada" : "Activar voz del narrador";
+  narratorVoice.classList.toggle("hidden", !on || !narratorVoice.options.length);
+  store("archclaude-narrator", on ? "on" : "off");
+  if (!on) stopNarration();
+}
+
+function stopNarration() {
+  narrator.gen++;
+  narrator.queue = [];
+  narrator.audio.pause();
+  narrator.playing = false;
+  document.querySelector(".passage.speaking")?.classList.remove("speaking");
+}
+
+/** Sentences grouped into chunks short enough to synthesize quickly. */
+function chunksOf(text) {
+  const sentences = String(text).replace(/\s+/g, " ").split(/(?<=[.!?…:;])\s+/);
+  const chunks = [];
+  for (const s of sentences) {
+    const last = chunks.at(-1);
+    if (last && last.length + s.length < 160) chunks[chunks.length - 1] = `${last} ${s}`;
+    else if (s.trim()) chunks.push(s);
+  }
+  return chunks;
+}
+
+function synth(item) {
+  item.url ??= fetch("/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: item.text, intensity: item.intensity, voice: narrator.voice }),
+  }).then(async (r) => {
+    if (r.ok) return URL.createObjectURL(await r.blob());
+    if (r.status === 503) {
+      addNote("La voz del narrador necesita edge-tts: instalalo con «uv tool install edge-tts» y reiniciá pnpm play.");
+      setNarrator(false);
+    }
+    return null;
+  }).catch(() => null);
+  return item.url;
+}
+
+function playUrl(url) {
+  return new Promise((done) => {
+    const a = narrator.audio;
+    a.src = url;
+    a.onended = a.onerror = () => { URL.revokeObjectURL(url); done(); };
+    a.play().catch((err) => {
+      if (err.name === "NotAllowedError") {
+        // Autoplay blocked after a reload: one click on the button turns it back on.
+        setNarrator(false);
+        narratorBtn.textContent = "Tocá para activar la voz";
+      }
+      done();
+    });
+  });
+}
+
+async function pump() {
+  if (narrator.playing) return;
+  const item = narrator.queue.shift();
+  if (!item) { document.querySelector(".passage.speaking")?.classList.remove("speaking"); return; }
+  narrator.playing = true;
+  const gen = narrator.gen;
+  synth(item);
+  if (narrator.queue[0]) synth(narrator.queue[0]); // generate the next sentence meanwhile
+  const url = await item.url;
+  if (gen !== narrator.gen) return;
+  document.querySelector(".passage.speaking")?.classList.remove("speaking");
+  item.el?.classList.add("speaking");
+  if (url) await playUrl(url);
+  if (gen !== narrator.gen) return;
+  narrator.playing = false;
+  pump();
+}
+
+function speak(text, intensity, el) {
+  if (!narrator.on || Date.now() < narrator.speakFrom) return;
+  for (const chunk of chunksOf(text)) narrator.queue.push({ text: chunk, intensity, el });
+  pump();
+}
+
+narratorBtn.addEventListener("click", () => setNarrator(!narrator.on));
+narratorVoice.addEventListener("change", () => {
+  narrator.voice = narratorVoice.value;
+  store("archclaude-narrator-voice", narrator.voice);
+  stopNarration();
+  speak("Así suena el narrador de esta mesa.", "normal");
+});
+
+fetch("/tts/voices").then((r) => r.json()).then((data) => {
+  if (!data.available) return;
+  narrator.voice = recall("archclaude-narrator-voice") || data.default;
+  for (const v of data.voices) {
+    const label = `${v.id.replace(/Neural$/, "").split("-").slice(1).reverse().join(" · ")}${v.gender === "Female" ? " (voz femenina)" : ""}`;
+    narratorVoice.add(new Option(label, v.id));
+  }
+  if (![...narratorVoice.options].some((o) => o.value === narrator.voice)) narrator.voice = data.default;
+  narratorVoice.value = narrator.voice;
+  narratorVoice.classList.toggle("hidden", !narrator.on);
+}).catch(() => {});
+
+if (recall("archclaude-narrator") === "on") setNarrator(true);
