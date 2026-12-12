@@ -29,6 +29,11 @@ import { connectOrHost, getOrCreateHubToken, getOrCreateTablePin, DEFAULT_HUB_PO
 import { ClaudeSession, type DMEvent } from "./claude-session.js";
 import { AutoTrigger, autoPrompt, type PendingAction } from "./auto-trigger.js";
 import { Table, TableError, TABLE_FILE, listCampaigns, isKnownCampaign, slugify, campaignName } from "./table.js";
+import { Drafts, DRAFTS_FILE, type Draft } from "./drafts.js";
+import {
+  loadContent, resolveBuild, cleanBuild, sheetToMarkdown, characterSlug,
+  STANDARD_ARRAY, POINT_BUY_BUDGET, POINT_BUY_COST, type Build,
+} from "@archclaude/rules";
 
 const execFileAsync = promisify(execFile);
 
@@ -144,6 +149,31 @@ async function main() {
   };
   const characters = () => pcs.listActive().map((pc) => ({ id: pc.id, name: pc.name, class: pc.class, level: pc.level }));
 
+  // ── New characters: drafts built on phones, approved here ──
+  const drafts = new Drafts(join(repoRoot, DRAFTS_FILE), () => pushState());
+  const draftToken = (req: import("node:http").IncomingMessage) => {
+    const t = req.headers["x-draft-token"];
+    return typeof t === "string" && t ? t : undefined;
+  };
+  /** The engine's view of a build: every choice, what is missing or wrong, and the numbers so far. */
+  const evaluate = (build: Build) => {
+    const { content, errors } = loadContent(campaignDir);
+    const r = resolveBuild(build, content);
+    return {
+      choices: r.choices,
+      pending: r.pending.map((p) => p.id),
+      issues: r.issues,
+      preview: r.preview,
+      complete: Boolean(r.sheet),
+      homebrew_errors: errors,
+    };
+  };
+  const nameTaken = (name: string) => Boolean(name.trim() && pcs.getByName(name.trim()));
+  const draftSummary = (d: Draft) => {
+    const r = evaluate(d.build);
+    return { ...Drafts.view(d), complete: r.complete, issues: r.issues, preview: r.preview };
+  };
+
   // ── Claude ──
   const makeClaude = (dir: string) => new ClaudeSession(
     {
@@ -191,6 +221,8 @@ async function main() {
     // The console only listens on localhost and phones never reach /api/state.
     table_pin: tablePin,
     characters: characters(),
+    drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved")
+      .map((d) => ({ id: d.id, player: d.player, name: d.build.name, status: d.status, updated: d.updated })),
     model: model ?? "default",
     inbox: dmInbox.length,
     cost_usd: Math.round(costUsd * 10000) / 10000,
@@ -323,7 +355,90 @@ async function main() {
         return json(res, { released: token ? table.release(token) : false });
       }
 
-      // ── Console only (this server listens on localhost; the proxy forwards /api/table alone) ──
+      // ── Phones: build a new character and send it to the DM ──
+      if (path === "/api/create/rules" && req.method === "GET") {
+        return json(res, { standard_array: STANDARD_ARRAY, point_buy: { budget: POINT_BUY_BUDGET, cost: POINT_BUY_COST } });
+      }
+      if (path === "/api/create/draft" && req.method === "POST") {
+        if (!pinOk(req.headers["x-table-pin"])) return json(res, { error: "Wrong or missing table PIN", pin_required: true }, 401);
+        const { player } = await readBody(req);
+        const { token, draft } = drafts.create(campaignDir, String(player ?? ""));
+        return json(res, { token, draft: Drafts.view(draft), result: evaluate(draft.build) });
+      }
+      if (path.startsWith("/api/create/")) {
+        const draft = drafts.byToken(draftToken(req), campaignDir);
+        if (!draft) return json(res, { error: "No encontré tu personaje en esta campaña.", no_draft: true }, 404);
+        if (path === "/api/create/draft" && req.method === "GET") {
+          return json(res, { draft: Drafts.view(draft), result: evaluate(draft.build), seat_token: drafts.takeSeatToken(draft) ?? null });
+        }
+        if (path === "/api/create/draft" && req.method === "PUT") {
+          const { build } = await readBody(req);
+          if (!build || typeof build !== "object") return json(res, { error: "Falta el personaje." }, 400);
+          const raw = build as Build;
+          const safe: Build = {
+            name: String(raw.name ?? "").slice(0, 60),
+            level: Number(raw.level) || 1,
+            alignment: raw.alignment ? String(raw.alignment).slice(0, 40) : undefined,
+            abilities: raw.abilities,
+            hp: raw.hp,
+            choices: raw.choices && typeof raw.choices === "object" ? raw.choices : {},
+            personality: raw.personality,
+          };
+          drafts.save(draft, cleanBuild(safe, loadContent(campaignDir).content));
+          return json(res, { draft: Drafts.view(draft), result: evaluate(draft.build) });
+        }
+        if (path === "/api/create/submit" && req.method === "POST") {
+          const r = evaluate(draft.build);
+          if (!r.complete) return json(res, { error: "Todavía faltan elecciones o hay algo para corregir.", result: r }, 409);
+          if (nameTaken(draft.build.name)) return json(res, { error: `Ya hay un personaje llamado ${draft.build.name} en la campaña.` }, 409);
+          drafts.submit(draft);
+          emit({ type: "log", text: `${draft.player} mandó un personaje nuevo para aprobar: ${draft.build.name}.` });
+          return json(res, { draft: Drafts.view(draft) });
+        }
+        if (path === "/api/create/discard" && req.method === "POST") {
+          if (draft.status !== "approved") drafts.remove(draft);
+          return json(res, { discarded: true });
+        }
+        return json(res, { error: "Not found" }, 404);
+      }
+
+      // ── Console only (this server listens on localhost; the proxy forwards /api/table and /api/create alone) ──
+      if (path === "/api/console/drafts" && req.method === "GET") {
+        return json(res, { drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved").map(draftSummary) });
+      }
+      if (path === "/api/console/drafts/return" && req.method === "POST") {
+        const { id, note } = await readBody(req);
+        const draft = drafts.byId(String(id), campaignDir);
+        if (!draft) return json(res, { error: "No existe ese borrador." }, 404);
+        drafts.sendBack(draft, String(note ?? ""));
+        return json(res, { draft: Drafts.view(draft) });
+      }
+      if (path === "/api/console/drafts/approve" && req.method === "POST") {
+        const { id } = await readBody(req);
+        const draft = drafts.byId(String(id), campaignDir);
+        if (!draft) return json(res, { error: "No existe ese borrador." }, 404);
+        const { content } = loadContent(campaignDir);
+        const r = resolveBuild(draft.build, content);
+        if (!r.sheet) return json(res, { error: "El personaje está incompleto.", issues: r.issues }, 409);
+        if (nameTaken(r.sheet.name)) return json(res, { error: `Ya hay un personaje llamado ${r.sheet.name}.` }, 409);
+        const dir = join(campaignDir, "characters");
+        mkdirSync(dir, { recursive: true });
+        let file = join(dir, `${characterSlug(r.sheet.name)}.md`);
+        for (let n = 2; existsSync(file); n++) file = join(dir, `${characterSlug(r.sheet.name)}_${n}.md`);
+        writeFileSync(file, sheetToMarkdown(r.sheet, draft.build));
+        indexCampaign(db);
+        const pc = pcs.getByName(r.sheet.name);
+        if (!pc) return json(res, { error: "Se escribió la ficha pero no se pudo cargar en la base." }, 500);
+        // Seat the player at their new character if the table is open.
+        let seat: string | undefined;
+        if (table.status === "open") {
+          try { seat = table.claim({ id: pc.id, name: pc.name }, draft.player); } catch { /* they can pick it from the lobby */ }
+        }
+        drafts.approve(draft, { id: pc.id, name: pc.name }, seat);
+        emit({ type: "log", text: `Nuevo personaje en la campaña: ${pc.name} (${draft.player}).` });
+        publishTable();
+        return json(res, { pc_id: pc.id, file: file.slice(campaignDir.length + 1), seated: Boolean(seat) });
+      }
       if (path === "/api/console/campaigns" && req.method === "GET") {
         return json(res, { active: campaignDir, campaigns: listCampaigns(repoRoot, [campaignDir]) });
       }

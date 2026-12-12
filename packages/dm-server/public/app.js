@@ -184,7 +184,7 @@ function renderTable(s) {
   const list = document.getElementById("seats");
   list.innerHTML = "";
   if (!s.characters.length) {
-    list.innerHTML = '<li class="none">Esta campaña todavía no tiene personajes. Pedile a Claude que los cree, o agregá fichas en characters/.</li>';
+    list.innerHTML = '<li class="none">Esta campaña todavía no tiene personajes: con la mesa abierta, cada jugador puede crear el suyo desde el celular.</li>';
     return;
   }
   for (const pc of s.characters) {
@@ -250,6 +250,7 @@ function withSeats(prompt) {
 function renderState(s) {
   lastState = s;
   renderTable(s);
+  renderDrafts(s.drafts ?? []);
   const status = document.getElementById("status");
   document.getElementById("status-text").textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
   status.className = `k-pill status ${s.busy ? "busy" : "idle"}`;
@@ -377,3 +378,105 @@ document.getElementById("voice-test").addEventListener("click", async () => {
 });
 
 loadVoices();
+
+// ── New characters from the phones ──
+
+let lastDrafts = "";
+
+function renderDrafts(drafts) {
+  const key = JSON.stringify(drafts);
+  if (key === lastDrafts) return; // the state streams often; keep focus and clicks steady
+  lastDrafts = key;
+  document.getElementById("drafts-section").classList.toggle("hidden", !drafts.length);
+  const waiting = drafts.filter((d) => d.status === "submitted").length;
+  const badge = document.getElementById("drafts-count");
+  badge.textContent = waiting || drafts.length;
+  badge.classList.toggle("alert", waiting > 0);
+  const list = document.getElementById("drafts");
+  list.replaceChildren(...drafts.map((d) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `draft-row${d.status === "submitted" ? " waiting" : ""}`;
+    const name = document.createElement("b");
+    name.textContent = d.name || "Sin nombre";
+    const info = document.createElement("span");
+    info.textContent = `${d.player} · ${d.status === "submitted" ? "esperando tu aprobación" : "lo está armando"}`;
+    b.append(name, info);
+    b.onclick = () => openDraft(d.id);
+    li.appendChild(b);
+    return li;
+  }));
+}
+
+let openDraftId = null;
+
+async function openDraft(id) {
+  const { drafts } = await (await fetch("/api/console/drafts")).json();
+  const d = drafts.find((x) => x.id === id);
+  if (!d) return;
+  openDraftId = id;
+  const s = d.preview ?? {};
+  const signed = (n) => (n === undefined || n === null ? "—" : n >= 0 ? `+${n}` : String(n));
+  document.getElementById("draft-title").textContent = s.name || "Sin nombre";
+  document.getElementById("draft-sub").textContent =
+    `${d.player} · ${[s.subrace || s.race, s.class && `${s.class}${s.subclass ? ` (${s.subclass})` : ""} ${s.level}`, s.background].filter(Boolean).join(" · ")}`;
+
+  const body = document.getElementById("draft-body");
+  body.replaceChildren();
+  const line = (label, value) => {
+    if (!value) return;
+    const p = document.createElement("p");
+    const b = document.createElement("b");
+    b.textContent = `${label}: `;
+    p.append(b, document.createTextNode(value));
+    body.appendChild(p);
+  };
+  if (d.issues?.length || !d.complete) {
+    const warn = document.createElement("p");
+    warn.className = "draft-warn";
+    warn.textContent = d.issues?.length ? `Falta o está mal: ${d.issues.map((i) => i.message).join(" · ")}` : "Todavía faltan elecciones.";
+    body.appendChild(warn);
+  }
+  line("PG / CA / Vel", `${s.maxHp} / ${s.ac} (${s.acSource ?? ""}) / ${s.speed} ft`);
+  line("Características", ["str", "dex", "con", "int", "wis", "cha"].map((k) => `${k.toUpperCase()} ${s.abilities?.[k]} (${signed(s.modifiers?.[k])})`).join(" · "));
+  line("Método", d.build?.abilities?.method === "rolled" ? "tirada 4d6" : d.build?.abilities?.method === "point-buy" ? "compra de puntos" : "array estándar");
+  line("Salvaciones", (s.saveProficiencies ?? []).map((a) => `${a.toUpperCase()} ${signed(s.saves?.[a])}`).join(", "));
+  line("Habilidades", (s.skills ?? []).filter((k) => k.proficient).map((k) => `${k.name} ${signed(k.bonus)}${k.proficient === 2 ? "★" : ""}`).join(", "));
+  line("Armas", (s.weapons ?? []).map((w) => `${w.name} ${signed(w.toHit)} (${w.damage}${w.damageBonus ? signed(w.damageBonus) : ""})`).join(", "));
+  if (s.spellcasting) {
+    line("Conjuros", `CD ${s.spellcasting.saveDc} · ataque ${signed(s.spellcasting.attackBonus)}`);
+    line("Trucos", s.spellcasting.cantrips?.join(", "));
+    line("Elegidos", s.spellcasting.spells?.join(", "));
+  }
+  line("Rasgos", (s.features ?? []).map((f) => f.name).join(", "));
+  line("Idiomas", (s.languages ?? []).join(", "));
+  line("Equipo", (s.equipment ?? []).map((e) => `${e.qty > 1 ? `${e.qty}× ` : ""}${e.name}`).join(", "));
+  line("Historia", s.personality?.backstory);
+
+  document.getElementById("draft-note").value = "";
+  document.getElementById("draft-msg").classList.add("hidden");
+  document.getElementById("draft-approve").disabled = !d.complete;
+  document.getElementById("draft-approve").title = d.complete ? "" : "El jugador todavía no lo terminó";
+  document.getElementById("draft-dialog").showModal();
+}
+
+function draftMsg(text) {
+  const el = document.getElementById("draft-msg");
+  el.textContent = text;
+  el.classList.toggle("hidden", !text);
+}
+
+document.getElementById("draft-approve").addEventListener("click", async () => {
+  const r = await post("/api/console/drafts/approve", { id: openDraftId });
+  if (r.error) return draftMsg(r.error);
+  document.getElementById("draft-dialog").close();
+});
+
+document.getElementById("draft-return").addEventListener("click", async () => {
+  const note = document.getElementById("draft-note").value.trim();
+  if (!note) return draftMsg("Escribí qué querés que cambie.");
+  const r = await post("/api/console/drafts/return", { id: openDraftId, note });
+  if (r.error) return draftMsg(r.error);
+  document.getElementById("draft-dialog").close();
+});

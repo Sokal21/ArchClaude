@@ -12,7 +12,10 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "data"],
+  "files": [
+    "dist",
+    "data"
+  ],
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
@@ -24,6 +27,10 @@
     "@types/node": "^22.19.17",
     "eslint": "^9.27.0",
     "typescript": "^5.8.0",
-    "vitest": "^3.2.0"
+    "vitest": "^3.2.0",
+    "@archclaude/state": "workspace:*"
+  },
+  "dependencies": {
+    "gray-matter": "^4.0.3"
   }
 }

@@ -122,7 +122,8 @@ function renderLobby() {
   const list = document.getElementById("lobby-characters");
   list.innerHTML = "";
   if (!table.characters?.length) {
-    list.innerHTML = '<p class="lobby-empty">Esta campaña todavía no tiene personajes. Avisale al DM.</p>';
+    list.innerHTML = '<p class="lobby-empty">Esta campaña todavía no tiene personajes: creá uno abajo.</p>';
+    if (typeof refreshDraftHint === "function") refreshDraftHint();
     return;
   }
   for (const pc of table.characters) {
@@ -135,6 +136,7 @@ function renderLobby() {
     btn.onclick = () => claimSeat(pc);
     list.appendChild(btn);
   }
+  if (typeof refreshDraftHint === "function") refreshDraftHint();
 }
 
 async function claimSeat(pc) {

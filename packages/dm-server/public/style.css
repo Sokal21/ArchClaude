@@ -165,3 +165,28 @@ aside h2 + .k-divider { margin: 4px 0 16px; }
 }
 .pin-line { margin: 10px 0 2px; color: var(--candle-dim); }
 .pin-line strong { font-size: 1.5em; letter-spacing: 0.15em; color: var(--candle, #f3e2bf); font-variant-numeric: tabular-nums; }
+
+/* ── New characters ── */
+#drafts { list-style: none; padding: 0; margin: 0 0 22px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(184, 145, 58, .3); }
+#drafts li { border-bottom: 1px solid rgba(184, 145, 58, .15); }
+#drafts li:last-child { border-bottom: 0; }
+.draft-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 12px; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--candle); }
+.draft-row b { color: #f1e3c4; font-weight: 600; }
+.draft-row span { font-size: var(--t-xs); color: var(--candle-dim); }
+.draft-row.waiting { box-shadow: inset 3px 0 0 var(--gold-bright); }
+.draft-row.waiting span { color: var(--gold-bright); }
+.draft-row:hover, .draft-row:focus-visible { background: rgba(184, 145, 58, .12); }
+.k-badge.alert { background: var(--rubric); color: #fbeed4; }
+
+#draft-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; color: var(--ink); border: 0; padding: 22px 24px; }
+#draft-dialog::backdrop { background: rgba(8, 5, 3, .8); }
+.draft-close { position: absolute; top: 8px; right: 10px; }
+.creator-x { width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink-soft); font-size: 1.6rem; cursor: pointer; }
+#draft-title { font-size: var(--t-xl); font-weight: 600; }
+.draft-sub { font-style: italic; color: var(--ink-soft); margin: 2px 0 12px; }
+#draft-body p { font-size: var(--t-sm); line-height: 1.5; margin: 4px 0; }
+.draft-warn { color: var(--rubric-dark); font-weight: 600; }
+.draft-note-label { margin-top: 14px; color: var(--ink-soft); }
+#draft-note { width: 100%; font: inherit; color: var(--ink); }
+.draft-msg { color: var(--rubric-dark); font-weight: 600; margin-top: 8px; }
+.draft-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }

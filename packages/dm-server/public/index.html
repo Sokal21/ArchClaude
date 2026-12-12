@@ -70,6 +70,12 @@
       </div>
       <p id="voice-msg" class="muted small hidden"></p>
 
+      <div id="drafts-section" class="hidden">
+        <h2>Personajes nuevos <span id="drafts-count" class="k-badge">0</span></h2>
+        <div class="k-divider" aria-hidden="true"></div>
+        <ul id="drafts"></ul>
+      </div>
+
       <h2>Acciones de los jugadores <span id="pending-count" class="k-badge">0</span></h2>
       <div class="k-divider" aria-hidden="true"></div>
       <ul id="pending"><li class="none">Nada pendiente</li></ul>
@@ -81,6 +87,21 @@
       <p class="muted small" id="session-info"></p>
     </aside>
   </main>
+
+  <!-- Reviewing a character a player built on their phone -->
+  <dialog id="draft-dialog" class="k-parchment" aria-labelledby="draft-title">
+    <form method="dialog" class="draft-close"><button class="creator-x" aria-label="Cerrar">×</button></form>
+    <h2 id="draft-title"></h2>
+    <p id="draft-sub" class="draft-sub"></p>
+    <div id="draft-body"></div>
+    <label class="field-label draft-note-label" for="draft-note">Nota para el jugador (si pedís cambios)</label>
+    <textarea id="draft-note" class="k-input" rows="2" placeholder="Ej: el nombre choca con un PNJ; elegí otro"></textarea>
+    <p id="draft-msg" class="draft-msg hidden" role="alert"></p>
+    <div class="draft-actions">
+      <button id="draft-return" class="k-btn" type="button">Pedir cambios</button>
+      <button id="draft-approve" class="k-btn primary" type="button">Aprobar y sumar a la campaña</button>
+    </div>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

@@ -58,3 +58,4 @@ export {
   type TargetRef, type TargetKind, type Combatant, type DamagePart, type DamageReport,
   type MonsterAttackReport, type AreaTargetInput, type AreaTargetReport,
 } from "./combat-engine.js";
+export { parsePCSheet, type ParsedSheet } from "./pc-sheet-parser.js";

@@ -30,6 +30,7 @@ pnpm play                      # or: pnpm play ./path/to/your-campaign
 - **DM console** (this computer only): `http://localhost:3300`. Pick or create the campaign, press *Abrir la mesa*, let each player take a character from their phone (until then phones show *Esperando al DM* and rolls are refused), then press *Empezar sesión*. Claude runs there as the DM, using your Claude Code login (`claude` must be installed and logged in); it counts against your plan like the terminal does.
 - **TV**: `http://localhost:3200`.
 - **Narrator voice**: the TV reads each narration aloud with Microsoft Edge's free neural voices (`uv tool install edge-tts` once). Turn it on with the speaker button in the TV's corner; pick and preview the voice in the DM console (saved in `.archclaude/narrator-voice`; default `es-ES-AlvaroNeural`). Needs internet: the narration text is sent to Microsoft's speech service.
+- **New characters**: with the table open, a player taps "Crear un personaje nuevo" in the phone lobby and builds one from scratch (5e 2014 rules: race, class, background, ability scores by standard array / point buy / 4d6, every level 1-20 choice, spells, equipment). The DM console checks every step; the player sends it, the DM approves it under "Personajes nuevos", and it is written to `characters/<name>.md`, indexed, and the player is seated at it. Options beyond the SRD (your book's subclasses, backgrounds, feats, races) go in the campaign's `homebrew/character-options.json` — format in `packages/rules/src/homebrew.ts`.
 - **Phones**: the printed LAN URL, `http://<your-ip>:3400`, or `https://<your-ip>:3443` for voice input (accept the self-signed certificate once). Players enter the PIN once.
 
 You can still play from the terminal instead (`ARCHCLAUDE_NO_DM=1 pnpm play`, then `claude` in this repo and "Start a D&D session"); don't run both DMs at once. If the archclaude tools are missing in the terminal, run `pnpm build` and `/mcp` to reconnect.
@@ -66,6 +67,7 @@ Every service picks the campaign the same way: `--campaign` flag → `CAMPAIGN_D
 | Package | What it does |
 |---|---|
 | `state` | SQLite DAL, migrations, markdown indexer, 5e rules calculator |
+| `rules` | Character building: vendored SRD 5.1 data + homebrew, an engine that turns choices into a validated sheet, the sheet writer |
 | `state-mcp` | Campaign State MCP: sessions, PCs, combat, world, memory, events, rules |
 | `bestiary` | Bestiary MCP: SRD monsters, spells, conditions, equipment (Open5e cache) + homebrew |
 | `map` | Map MCP: grid, tokens, line of sight, AoE; publishes to the hub |

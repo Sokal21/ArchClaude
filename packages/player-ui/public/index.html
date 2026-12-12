@@ -26,8 +26,33 @@
         <label class="stack">Tu nombre<input id="lobby-player" type="text" maxlength="40" autocomplete="nickname" placeholder="Cómo te llaman en la mesa"></label>
         <p class="lobby-text">Elegí tu personaje:</p>
         <div id="lobby-characters"></div>
+        <button id="lobby-draft" class="lobby-pc k-btn lapis hidden" type="button"><strong>Tu personaje nuevo</strong><span></span></button>
+        <button id="lobby-create" class="lobby-create" type="button">+ Crear un personaje nuevo</button>
         <p id="lobby-error" class="lobby-error hidden" role="alert"></p>
       </form>
+    </div>
+  </div>
+
+  <!-- Character creation: the rules engine in the DM console validates every step -->
+  <div id="creator" class="hidden" role="dialog" aria-modal="true" aria-labelledby="creator-title">
+    <div class="creator-card k-parchment">
+      <header class="creator-top">
+        <div class="creator-titlebar">
+          <h2 id="creator-title">Empezar</h2>
+          <button id="creator-close" class="creator-x" type="button" aria-label="Cerrar (se guarda solo)">×</button>
+        </div>
+        <nav id="creator-steps" aria-label="Pasos"></nav>
+      </header>
+      <p id="creator-note" class="creator-note hidden" role="status"></p>
+      <p id="creator-error" class="lobby-error hidden" role="alert"></p>
+      <div id="creator-body"></div>
+      <footer class="creator-foot">
+        <p id="creator-preview" aria-live="polite"></p>
+        <div class="creator-buttons">
+          <button id="creator-back" class="k-btn" type="button">Atrás</button>
+          <button id="creator-next" class="k-btn primary" type="button">Siguiente</button>
+        </div>
+      </footer>
     </div>
   </div>
 
@@ -277,5 +302,6 @@
   </div>
 
   <script src="app.js"></script>
+  <script src="creator.js"></script>
 </body>
 </html>

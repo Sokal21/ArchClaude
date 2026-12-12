@@ -104,6 +104,9 @@ importers:
       '@archclaude/hub':
         specifier: workspace:*
         version: link:../hub
+      '@archclaude/rules':
+        specifier: workspace:*
+        version: link:../rules
       '@archclaude/shared':
         specifier: workspace:*
         version: link:../shared
@@ -177,7 +180,14 @@ importers:
   packages/player-ui: {}
 
   packages/rules:
+    dependencies:
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
     devDependencies:
+      '@archclaude/state':
+        specifier: workspace:*
+        version: link:../state
       '@types/node':
         specifier: ^22.19.17
         version: 22.19.17

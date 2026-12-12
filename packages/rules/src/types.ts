@@ -30,6 +30,8 @@ export type Grant =
 export interface Option {
   id: string;
   label: string;
+  /** A short explanation for the wizard (what a spell or a fighting style does). */
+  detail?: string;
   grants: Grant[];
   /** Choices this option opens when picked ("a martial weapon" → which one). */
   then?: OptionSet[];
@@ -247,6 +249,8 @@ export interface PendingChoice {
   options: { id: string; label: string; detail?: string }[];
   /** Already picked (partial or invalid picks keep the choice pending). */
   picked: string[];
+  /** All picks made and valid. */
+  done: boolean;
 }
 
 export interface BuildIssue {
@@ -310,6 +314,8 @@ export interface Sheet {
 }
 
 export interface BuildResult {
+  /** Every choice the build involves, in order, done or not (so the wizard can revisit them). */
+  choices: PendingChoice[];
   pending: PendingChoice[];
   issues: BuildIssue[];
   /** Present once nothing is pending and nothing is wrong. */

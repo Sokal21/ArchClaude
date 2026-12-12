@@ -50,6 +50,7 @@ interface State {
 
 export function resolveBuild(build: Build, content: Content): BuildResult {
   const pending: PendingChoice[] = [];
+  const all: PendingChoice[] = [];
   const issues: BuildIssue[] = [];
   const st: State = {
     abilityBonus: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
@@ -134,17 +135,20 @@ export function resolveBuild(build: Build, content: Content): BuildResult {
       }
     }
     if (valid.length > set.choose) issues.push({ field: id, message: `${set.label}: elegí solo ${set.choose}.` });
-    if (valid.length !== set.choose || valid.length !== picked.length || raw.length !== picked.length) {
-      if (options.length === 0) return; // nothing left to pick (e.g. every skill already known)
-      pending.push({
-        id,
-        group,
-        label: set.label,
-        choose: Math.min(set.choose, options.length),
-        options: options.map((o) => ({ id: o.id, label: o.label })),
-        picked: valid,
-      });
-    }
+    if (options.length === 0) return; // nothing left to pick (e.g. every skill already known)
+    const need = Math.min(set.choose, options.length);
+    const done = valid.length === need && valid.length === picked.length && raw.length === picked.length;
+    const entry: PendingChoice = {
+      id,
+      group,
+      label: set.label,
+      choose: need,
+      options: options.map((o) => ({ id: o.id, label: o.label, detail: o.detail ?? optionDetail(o) })),
+      picked: valid,
+      done,
+    };
+    all.push(entry);
+    if (!done) pending.push(entry);
     for (const p of valid.slice(0, set.choose)) {
       const o = options.find((x) => x.id === p)!;
       apply(o.grants, source);
@@ -152,24 +156,61 @@ export function resolveBuild(build: Build, content: Content): BuildResult {
     }
   }
 
+  /** What a picked feature (fighting style, invocation…) does. */
+  function optionDetail(o: Option): string | undefined {
+    const resistance = o.grants.find((g) => g.kind === "resistance");
+    if (resistance && resistance.kind === "resistance") {
+      // Draconic ancestry: what matters is the damage type of the breath and the resistance.
+      return `Aliento y resistencia: ${DAMAGE_ES[resistance.damageType] ?? resistance.damageType}`;
+    }
+    for (const g of o.grants) {
+      if (g.kind === "feature") {
+        const desc = describeFeature(g.id)?.desc;
+        if (desc) return short(desc);
+      }
+      if (g.kind === "spell") {
+        const sp = content.spells.find((x) => x.id === g.id);
+        if (sp) return `${sp.school} — ${short(sp.desc, 160)}`;
+      }
+    }
+    return undefined;
+  }
+
   /** A field picked from a list (race, class…), reported like any other choice. */
-  function pickOne<T extends { id: string; name: string }>(key: FieldChoice, group: PendingChoice["group"], label: string, list: T[]): T | undefined {
+  function pickOne<T extends { id: string; name: string }>(
+    key: FieldChoice, group: PendingChoice["group"], label: string, list: T[], detail: (x: T) => string,
+  ): T | undefined {
     const value = pickedField(build, key);
     const found = list.find((x) => x.id === value);
     if (value && !found) issues.push({ field: key, message: `Opción inválida: ${value}` });
-    if (!found) {
-      pending.push({ id: key, group, label, choose: 1, options: list.map((x) => ({ id: x.id, label: x.name })), picked: [] });
-    }
+    const entry: PendingChoice = {
+      id: key, group, label, choose: 1,
+      options: list.map((x) => ({ id: x.id, label: x.name, detail: detail(x) })),
+      picked: found ? [found.id] : [],
+      done: Boolean(found),
+    };
+    all.push(entry);
+    if (!found) pending.push(entry);
     return found;
   }
 
+  const bonuses = (grants: Grant[]) =>
+    grants.flatMap((g) => (g.kind === "ability" ? [`${g.ability.toUpperCase()} +${g.bonus}`] : [])).join(", ");
+
   // ── Race, class, background ──
-  const race = pickOne("race", "race", "Raza", content.races);
-  const subrace = race?.subraces.length ? pickOne("subrace", "race", "Subraza", race.subraces) : undefined;
-  const cls = pickOne("class", "class", "Clase", content.classes);
-  const background = pickOne("background", "background", "Trasfondo", content.backgrounds);
+  const race = pickOne("race", "race", "Raza", content.races, (r) =>
+    [`Velocidad ${r.speed} ft`, bonuses(r.grants) || "bonus a elección", r.traits.map((t) => t.name).join(", ")].filter(Boolean).join(" · "));
+  const subrace = race?.subraces.length
+    ? pickOne("subrace", "race", "Subraza", race.subraces, (s) => [bonuses(s.grants), s.traits.map((t) => t.name).join(", ")].filter(Boolean).join(" · "))
+    : undefined;
+  const cls = pickOne("class", "class", "Clase", content.classes, (c) =>
+    [`Dado de golpe d${c.hitDie}`, `salvaciones ${c.saves.map((a) => a.toUpperCase()).join(" y ")}`, c.spellcasting ? `lanza conjuros (${c.spellcasting.ability.toUpperCase()})` : ""].filter(Boolean).join(" · "));
+  const background = pickOne("background", "background", "Trasfondo", content.backgrounds, (b) =>
+    [b.grants.map((g) => (g.kind === "proficiency" ? content.proficiencies.get(g.id)?.name ?? g.id : "")).filter(Boolean).join(", "), b.feature.name].filter(Boolean).join(" · "));
   const subclassOptions = cls ? content.subclasses.filter((s) => s.classId === cls.id) : [];
-  const subclass = cls && lvl >= cls.subclassLevel ? pickOne("subclass", "class", cls.subclassLabel, subclassOptions) : undefined;
+  const subclass = cls && lvl >= cls.subclassLevel
+    ? pickOne("subclass", "class", cls.subclassLabel, subclassOptions, (s) => short(s.desc) + (s.source !== "SRD 5.1" ? ` (${s.source})` : ""))
+    : undefined;
   if (cls && lvl < cls.subclassLevel && pickedField(build, "subclass")) {
     issues.push({ field: "subclass", message: `${cls.name} elige ${cls.subclassLabel.toLowerCase()} recién en el nivel ${cls.subclassLevel}.` });
   }
@@ -354,7 +395,29 @@ export function resolveBuild(build: Build, content: Content): BuildResult {
   };
 
   const complete = pending.length === 0 && issues.length === 0 && base !== undefined;
-  return { pending, issues, sheet: complete ? sheet : undefined, preview: sheet };
+  return { choices: all, pending, issues, sheet: complete ? sheet : undefined, preview: sheet };
+}
+
+const DAMAGE_ES: Record<string, string> = {
+  acid: "ácido", cold: "frío", fire: "fuego", lightning: "relámpago", poison: "veneno", thunder: "trueno",
+  necrotic: "necrótico", radiant: "radiante", psychic: "psíquico", force: "fuerza",
+};
+
+const short = (s: string, max = 180) => {
+  const p = s.split("\n").find((l) => l.trim()) ?? "";
+  return p.length > max ? `${p.slice(0, max - 1).trimEnd()}…` : p;
+};
+
+/**
+ * Drops picks the build no longer involves (a different class's skills) or
+ * that became invalid, so the wizard can let players change their mind freely.
+ */
+export function cleanBuild(build: Build, content: Content): Build {
+  const r = resolveBuild(build, content);
+  const choices: Record<string, string[]> = {};
+  for (const c of r.choices) if (c.picked.length) choices[c.id] = c.picked;
+  const { race: _r, subrace: _s, class: _c, subclass: _sc, background: _b, ...rest } = build;
+  return { ...rest, choices };
 }
 
 // ── Pieces ──
@@ -436,7 +499,13 @@ function chooseSpells(
   row.slots.forEach((n, i) => { if (n > 0) slots[String(i + 1)] = n; });
   const maxLevel = Math.max(0, ...row.slots.map((n, i) => (n > 0 ? i + 1 : 0)));
   const classSpells = content.spells.filter((s) => s.classes.includes(cls.id));
-  const asOptions = (list: Spell[]): Option[] => list.map((s) => ({ id: s.id, label: s.level ? `${s.name} (nv ${s.level})` : s.name, grants: [] }));
+  const asOptions = (list: Spell[]): Option[] =>
+    list.map((s) => ({
+      id: s.id,
+      label: s.level ? `${s.name} (nv ${s.level})` : s.name,
+      detail: [s.school, s.ritual ? "ritual" : "", s.concentration ? "concentración" : ""].filter(Boolean).join(" · ") + ` — ${s.desc.split("\n")[0].slice(0, 160)}${s.desc.length > 160 ? "…" : ""}`,
+      grants: [],
+    }));
   const pickedFor = (id: string) => (build.choices[id] ?? []).filter((x) => content.spells.some((s) => s.id === x));
 
   const cantrips: string[] = [];

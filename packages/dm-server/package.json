@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@archclaude/hub": "workspace:*",
+    "@archclaude/rules": "workspace:*",
     "@archclaude/shared": "workspace:*",
     "@archclaude/state": "workspace:*"
   },

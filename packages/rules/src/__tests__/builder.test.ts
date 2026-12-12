@@ -266,3 +266,22 @@ describe("features stated in prose", () => {
     expect(r.sheet!.saveProficiencies).toHaveLength(6);
   });
 });
+
+describe("changing your mind", () => {
+  it("reports every choice, done or not", () => {
+    const r = resolveBuild(build({ choices: { race: ["human"], class: ["rogue"], background: ["acolyte"] } }), content);
+    const race = r.choices.find((c) => c.id === "race")!;
+    expect(race).toMatchObject({ done: true, picked: ["human"] });
+    expect(r.choices.find((c) => c.id === "class/0")!.done).toBe(false);
+    expect(race.options.find((o) => o.id === "dwarf")!.detail).toMatch(/Velocidad 25/);
+  });
+
+  it("cleanBuild drops picks from a class you no longer play", async () => {
+    const { cleanBuild } = await import("../index.js");
+    const b = build({ choices: { race: ["human"], class: ["rogue"], background: ["acolyte"], "class/0": ["skill-stealth", "skill-acrobatics", "skill-athletics", "skill-deception"] } });
+    b.choices.class = ["wizard"];
+    const cleaned = cleanBuild(b, content);
+    expect(cleaned.choices["class/0"]).toBeUndefined(); // no rogue skills on a wizard (stealth isn't a wizard option)
+    expect(cleaned.choices.class).toEqual(["wizard"]);
+  });
+});
