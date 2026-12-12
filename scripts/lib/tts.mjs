@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const DEFAULT_VOICE = process.env.ARCHCLAUDE_TTS_VOICE || "es-AR-TomasNeural";
+export const DEFAULT_VOICE = process.env.ARCHCLAUDE_TTS_VOICE || "es-ES-AlvaroNeural";
 const MAX_TEXT = 1500;
 const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/;
 

@@ -29,7 +29,7 @@ pnpm play                      # or: pnpm play ./path/to/your-campaign
 
 - **DM console** (this computer only): `http://localhost:3300`. Pick or create the campaign, press *Abrir la mesa*, let each player take a character from their phone (until then phones show *Esperando al DM* and rolls are refused), then press *Empezar sesión*. Claude runs there as the DM, using your Claude Code login (`claude` must be installed and logged in); it counts against your plan like the terminal does.
 - **TV**: `http://localhost:3200`.
-- **Narrator voice**: the TV reads each narration aloud with Microsoft Edge's free neural voices (`uv tool install edge-tts` once). Click "Activar voz del narrador" on the TV and pick the voice there; the default is `es-AR-TomasNeural` (`ARCHCLAUDE_TTS_VOICE` changes it). Needs internet: the narration text is sent to Microsoft's speech service.
+- **Narrator voice**: the TV reads each narration aloud with Microsoft Edge's free neural voices (`uv tool install edge-tts` once). Click "Activar voz del narrador" on the TV and pick the voice there; the default is `es-ES-AlvaroNeural` (`ARCHCLAUDE_TTS_VOICE` changes it). Needs internet: the narration text is sent to Microsoft's speech service.
 - **Phones**: the printed LAN URL, `http://<your-ip>:3400`, or `https://<your-ip>:3443` for voice input (accept the self-signed certificate once). Players enter the PIN once.
 
 You can still play from the terminal instead (`ARCHCLAUDE_NO_DM=1 pnpm play`, then `claude` in this repo and "Start a D&D session"); don't run both DMs at once. If the archclaude tools are missing in the terminal, run `pnpm build` and `/mcp` to reconnect.
