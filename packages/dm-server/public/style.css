@@ -163,3 +163,5 @@ aside h2 + .k-divider { margin: 4px 0 16px; }
   #topbar { flex-wrap: wrap; }
   #cost { display: none; }
 }
+.pin-line { margin: 10px 0 2px; color: var(--candle-dim); }
+.pin-line strong { font-size: 1.5em; letter-spacing: 0.15em; color: var(--candle, #f3e2bf); font-variant-numeric: tabular-nums; }

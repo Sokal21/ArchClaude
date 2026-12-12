@@ -172,8 +172,9 @@ function renderTable(s) {
   const toggle = document.getElementById("table-toggle");
   toggle.textContent = open ? "Cerrar la mesa" : "Abrir la mesa";
   toggle.className = `k-btn wide-btn ${open ? "" : "primary"}`;
+  document.getElementById("table-pin-value").textContent = s.table_pin ?? "?";
   document.getElementById("table-hint").textContent = open
-    ? "Los jugadores ya pueden elegir personaje desde el celular."
+    ? "Los jugadores ya pueden elegir personaje desde el celular (con el PIN de arriba)."
     : "Con la mesa abierta, cada jugador elige su personaje desde el celular.";
   const start = document.getElementById("start-session");
   start.disabled = !open;

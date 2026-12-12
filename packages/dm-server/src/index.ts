@@ -186,6 +186,8 @@ async function main() {
     campaign_dir: campaignDir,
     campaign_name: campaignName(campaignDir),
     table: table.view(),
+    // The console only listens on localhost and phones never reach /api/state.
+    table_pin: tablePin,
     characters: characters(),
     model: model ?? "default",
     inbox: dmInbox.length,
