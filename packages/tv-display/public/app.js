@@ -171,6 +171,14 @@ function addPassage(text, intensity) {
     passageCount++;
   }
   p.textContent = text;
+  const again = document.createElement("button");
+  again.className = "replay";
+  again.type = "button";
+  again.title = "Escuchar de nuevo";
+  again.setAttribute("aria-label", "Escuchar de nuevo");
+  again.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4ZM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg>';
+  again.addEventListener("click", () => replay(text, intensity, p));
+  p.appendChild(again);
   append(p);
   return p;
 }
@@ -397,8 +405,10 @@ function recall(key) { try { return localStorage.getItem(key); } catch { return 
 
 function setNarrator(on) {
   narrator.on = on;
+  narrator.blocked = false;
+  narratorBtn.classList.remove("attention");
   narratorBtn.setAttribute("aria-pressed", String(on));
-  narratorBtn.textContent = on ? "Voz del narrador: activada" : "Activar voz del narrador";
+  narratorBtn.textContent = on ? "Voz del narrador: activada (tocá para apagar)" : "Activar voz del narrador";
   narratorVoice.classList.toggle("hidden", !on || !narratorVoice.options.length);
   store("archclaude-narrator", on ? "on" : "off");
   if (!on) stopNarration();
@@ -447,9 +457,10 @@ function playUrl(url) {
     a.onended = a.onerror = () => { URL.revokeObjectURL(url); done(); };
     a.play().catch((err) => {
       if (err.name === "NotAllowedError") {
-        // Autoplay blocked after a reload: one click on the button turns it back on.
-        setNarrator(false);
-        narratorBtn.textContent = "Tocá para activar la voz";
+        // The browser wants a click first: keep this sentence and wait for one.
+        holdForClick("Tocá la pantalla para escuchar al narrador");
+        narrator.resume = () => { a.play().catch(() => done()); };
+        return;
       }
       done();
     });
@@ -474,13 +485,23 @@ async function pump() {
   pump();
 }
 
+/** The speaker button on a passage: read it again now, voice on or off. */
+function replay(text, intensity, el) {
+  stopNarration();
+  for (const chunk of chunksOf(text)) narrator.queue.push({ text: chunk, intensity, el });
+  pump();
+}
+
 function speak(text, intensity, el) {
   if (!narrator.on || Date.now() < narrator.speakFrom) return;
   for (const chunk of chunksOf(text)) narrator.queue.push({ text: chunk, intensity, el });
   pump();
 }
 
-narratorBtn.addEventListener("click", () => setNarrator(!narrator.on));
+narratorBtn.addEventListener("click", () => {
+  if (narrator.blocked) return unblock();
+  setNarrator(!narrator.on);
+});
 narratorVoice.addEventListener("change", () => {
   narrator.voice = narratorVoice.value;
   store("archclaude-narrator-voice", narrator.voice);
@@ -500,4 +521,28 @@ fetch("/tts/voices").then((r) => r.json()).then((data) => {
   narratorVoice.classList.toggle("hidden", !narrator.on);
 }).catch(() => {});
 
-if (recall("archclaude-narrator") === "on") setNarrator(true);
+// Any click on the TV unlocks sound that the browser held back.
+document.addEventListener("click", (ev) => {
+  if (!narrator.blocked || ev.target === narratorBtn) return;
+  unblock();
+}, true);
+
+function holdForClick(label) {
+  narrator.blocked = true;
+  narratorBtn.textContent = label;
+  narratorBtn.classList.add("attention");
+}
+
+function unblock() {
+  narrator.blocked = false;
+  narratorBtn.classList.remove("attention");
+  narratorBtn.textContent = "Voz del narrador: activada (tocá para apagar)";
+  narrator.resume?.();
+  narrator.resume = null;
+}
+
+if (recall("archclaude-narrator") === "on") {
+  setNarrator(true);
+  // After a reload the browser holds sound back until someone touches the page.
+  if (!navigator.userActivation?.hasBeenActive) holdForClick("Tocá la pantalla para activar la voz");
+}
