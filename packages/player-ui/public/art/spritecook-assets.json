@@ -1,0 +1,160 @@
+{
+  "description": "Character creator illustrations (races, subraces, classes). Generated with SpriteCook, model gemini-nano-banana-3, 1K; the first three are the style references for the rest.",
+  "style_refs": [
+    "980e77ce-a3d9-40be-83e1-21b39921cb21",
+    "96b0c971-660d-4764-b941-ed9d6b250f1a",
+    "5ab10ab1-fd6f-4ccc-8ce8-73ee1844a057"
+  ],
+  "assets": [
+    {
+      "file": "art/class-barbarian.jpg",
+      "asset_id": "d1e47203-9c7f-43a0-9e60-6b99d2431dc5",
+      "sha12": "d67b55786205",
+      "label": "class-barbarian"
+    },
+    {
+      "file": "art/class-bard.jpg",
+      "asset_id": "2602686a-5f85-4a29-81b1-44c636c0232c",
+      "sha12": "568b66a107ae",
+      "label": "class-bard"
+    },
+    {
+      "file": "art/class-cleric.jpg",
+      "asset_id": "38c96ea2-15cf-43ff-931d-13ab0f4beb0a",
+      "sha12": "85fb2504fa0a",
+      "label": "class-cleric"
+    },
+    {
+      "file": "art/class-druid.jpg",
+      "asset_id": "68995ec7-6f3b-4ee1-a05e-5fb69478ef6a",
+      "sha12": "5792b2eacca2",
+      "label": "class-druid"
+    },
+    {
+      "file": "art/class-fighter.jpg",
+      "asset_id": "f982fd3e-73c7-43f9-87bb-6849c25ca0c7",
+      "sha12": "97cdd06b36c6",
+      "label": "class-fighter"
+    },
+    {
+      "file": "art/class-monk.jpg",
+      "asset_id": "6549eb84-afe1-4462-a369-787d7019ea06",
+      "sha12": "15b7f94d1efd",
+      "label": "class-monk"
+    },
+    {
+      "file": "art/class-paladin.jpg",
+      "asset_id": "233e1172-83fc-4799-aef8-8806a53a7b02",
+      "sha12": "de6ac9341231",
+      "label": "class-paladin"
+    },
+    {
+      "file": "art/class-ranger.jpg",
+      "asset_id": "0def0cf5-4326-4a1a-a7f5-0202fa3b1171",
+      "sha12": "49ba63d080cb",
+      "label": "class-ranger"
+    },
+    {
+      "file": "art/class-rogue.jpg",
+      "asset_id": "f139db0a-2bdf-4c21-949e-ab8935e48b80",
+      "sha12": "b880c38e36f9",
+      "label": "class-rogue"
+    },
+    {
+      "file": "art/class-sorcerer.jpg",
+      "asset_id": "459a8a0f-03ba-4269-adc6-acf693876c43",
+      "sha12": "a897b07b50ac",
+      "label": "class-sorcerer"
+    },
+    {
+      "file": "art/class-warlock.jpg",
+      "asset_id": "c9f9610c-ec31-4be6-a83f-1c72a7b57445",
+      "sha12": "e41ab12835c8",
+      "label": "class-warlock"
+    },
+    {
+      "file": "art/class-wizard.jpg",
+      "asset_id": "96b0c971-660d-4764-b941-ed9d6b250f1a",
+      "sha12": "a028a7717c60",
+      "label": "class-wizard"
+    },
+    {
+      "file": "art/race-dragonborn.jpg",
+      "asset_id": "5ab10ab1-fd6f-4ccc-8ce8-73ee1844a057",
+      "sha12": "e8ccfc3ad732",
+      "label": "race-dragonborn"
+    },
+    {
+      "file": "art/race-dwarf.jpg",
+      "asset_id": "4ba0e339-8ed8-454d-bc63-087cd48fbe43",
+      "sha12": "640780d401e2",
+      "label": "race-dwarf"
+    },
+    {
+      "file": "art/race-elf.jpg",
+      "asset_id": "980e77ce-a3d9-40be-83e1-21b39921cb21",
+      "sha12": "052c467ad5dd",
+      "label": "race-elf"
+    },
+    {
+      "file": "art/race-gnome.jpg",
+      "asset_id": "9cd5014f-105d-4933-9b29-c6b9a9d85ffd",
+      "sha12": "b87ab1871b3d",
+      "label": "race-gnome"
+    },
+    {
+      "file": "art/race-half-elf.jpg",
+      "asset_id": "2ebc5c49-739b-40b5-8b67-752534362c2a",
+      "sha12": "5299e7491414",
+      "label": "race-half-elf"
+    },
+    {
+      "file": "art/race-half-orc.jpg",
+      "asset_id": "af763c8e-09d2-4e51-bcd3-b55e8609e236",
+      "sha12": "b173d77186b3",
+      "label": "race-half-orc"
+    },
+    {
+      "file": "art/race-halfling.jpg",
+      "asset_id": "319b02d1-876a-463e-b48b-23143161040b",
+      "sha12": "4f63f5c12a57",
+      "label": "race-halfling"
+    },
+    {
+      "file": "art/race-human.jpg",
+      "asset_id": "d8d1f0fd-148a-4bdc-8bd9-0c5da4851c89",
+      "sha12": "0b9ef9628af7",
+      "label": "race-human"
+    },
+    {
+      "file": "art/race-tiefling.jpg",
+      "asset_id": "c3029205-b0cc-4de1-9711-b449b63a6db5",
+      "sha12": "ddf51caa3822",
+      "label": "race-tiefling"
+    },
+    {
+      "file": "art/subrace-high-elf.jpg",
+      "asset_id": "7267ce1f-dd3d-4695-9b39-167202bf61c4",
+      "sha12": "3798f6d0261f",
+      "label": "subrace-high-elf"
+    },
+    {
+      "file": "art/subrace-hill-dwarf.jpg",
+      "asset_id": "f1c7c139-bcff-46c1-8e7b-142aa4047718",
+      "sha12": "fcbae6fe82b3",
+      "label": "subrace-hill-dwarf"
+    },
+    {
+      "file": "art/subrace-lightfoot-halfling.jpg",
+      "asset_id": "53589147-224e-4296-88be-6a4d51b0df9f",
+      "sha12": "8c9fc4c21313",
+      "label": "subrace-lightfoot-halfling"
+    },
+    {
+      "file": "art/subrace-rock-gnome.jpg",
+      "asset_id": "f86f7c61-8f2e-40ea-982e-6fdfbfc909be",
+      "sha12": "cb56a8519924",
+      "label": "subrace-rock-gnome"
+    }
+  ]
+}

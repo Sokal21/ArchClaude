@@ -322,3 +322,17 @@ label.stack { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12
 .levelup-banner { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: var(--radius-slip, 6px); background: rgba(184, 145, 58, .16); color: var(--candle, #f3e2bf); }
 .levelup-banner.hidden { display: none; }
 .levelup-banner span { font-weight: 600; }
+
+/* Illustrated cards for race, subrace and class */
+.creator-options.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 560px) { .creator-options.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.creator-options.cards .creator-option { padding: 6px 6px 10px; gap: 4px; }
+.creator-card-art { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; margin-bottom: 4px; background: rgba(120, 90, 50, .15); }
+.creator-options.cards .creator-option strong { font-size: var(--t-md); padding: 0 4px; }
+.creator-options.cards .creator-option span { padding: 0 4px; }
+.creator-options.cards .creator-option.picked { box-shadow: inset 0 0 0 3px var(--lapis, #24407a); }
+.creator-picked-art { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; flex: none; }
+.creator-picked { align-items: center; }
+.creator-picked span { flex: 1; }
+.creator-portraits { display: flex; gap: 8px; margin-bottom: 10px; }
+.creator-portrait { width: 50%; max-width: 200px; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid rgba(120, 90, 50, .4); }

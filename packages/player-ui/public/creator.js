@@ -29,6 +29,20 @@ const ABILITY_LABELS = { str: "Fuerza", dex: "Destreza", con: "Constitución", i
 const ABILITY_KEYS = Object.keys(ABILITY_LABELS);
 const FIELD_IDS = ["race", "subrace", "class", "subclass", "background"];
 
+/** Choices shown as illustrated cards: art/<prefix>-<option id>.jpg (homebrew options fall back to text). */
+const ART_PREFIX = { race: "race", subrace: "subrace", class: "class" };
+const artFor = (choiceId, optionId) => (ART_PREFIX[choiceId] ? `art/${ART_PREFIX[choiceId]}-${optionId}.jpg` : null);
+
+function artImg(src, alt, cls) {
+  const img = el("img", cls);
+  img.src = src;
+  img.alt = alt;
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.onerror = () => img.remove(); // no illustration for this one (homebrew)
+  return img;
+}
+
 function getDraftToken() {
   try { return localStorage.getItem("archclaude-draft") ?? ""; } catch { return ""; }
 }
@@ -321,6 +335,7 @@ function renderChoice(c) {
   if (c.done && !creator.expanded.has(c.id)) {
     const row = el("div", "creator-picked");
     const names = c.options.filter((o) => picks.includes(o.id)).map((o) => o.label);
+    if (artFor(c.id, picks[0])) row.appendChild(artImg(artFor(c.id, picks[0]), "", "creator-picked-art"));
     row.appendChild(el("span", "", names.join(", ")));
     const change = el("button", "creator-link", "Cambiar");
     change.type = "button";
@@ -343,7 +358,8 @@ function renderChoice(c) {
     };
     box.appendChild(search);
   }
-  const list = el("div", "creator-options");
+  const illustrated = Boolean(ART_PREFIX[c.id]);
+  const list = el("div", `creator-options${illustrated ? " cards" : ""}`);
   const q = (creator.search[c.id] ?? "").toLowerCase();
   for (const o of options) {
     const b = el("button", `creator-option${picks.includes(o.id) ? " picked" : ""}`);
@@ -351,6 +367,7 @@ function renderChoice(c) {
     b.setAttribute("aria-pressed", String(picks.includes(o.id)));
     b.dataset.text = `${o.label} ${o.detail ?? ""}`.toLowerCase();
     if (q && !b.dataset.text.includes(q)) b.classList.add("hidden");
+    if (illustrated) b.appendChild(artImg(artFor(c.id, o.id), "", "creator-card-art"));
     b.appendChild(el("strong", "", o.label));
     if (o.detail) b.appendChild(el("span", "", o.detail));
     b.onclick = () => togglePick(c, o.id);
@@ -605,6 +622,12 @@ function renderReview(body) {
   }
 
   const card = el("section", "creator-sheet");
+  const portraits = el("div", "creator-portraits");
+  const raceId = creator.build.choices?.subrace?.[0] ? ["subrace", creator.build.choices.subrace[0]] : ["race", creator.build.choices?.race?.[0]];
+  for (const [kind, id] of [raceId, ["class", creator.build.choices?.class?.[0]]]) {
+    if (id) portraits.appendChild(artImg(artFor(kind, id), "", "creator-portrait"));
+  }
+  if (portraits.children.length) card.appendChild(portraits);
   card.appendChild(el("h3", "", s.name || "Sin nombre"));
   card.appendChild(el("p", "creator-sheet-sub", [s.subrace || s.race, s.class && `${s.class}${s.subclass ? ` (${s.subclass})` : ""} ${s.level}`, s.background].filter(Boolean).join(" · ")));
   const stats = el("div", "creator-sheet-stats");
