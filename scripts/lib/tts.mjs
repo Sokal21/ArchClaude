@@ -9,13 +9,24 @@
  */
 
 import { spawn, execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const DEFAULT_VOICE = process.env.ARCHCLAUDE_TTS_VOICE || "es-ES-AlvaroNeural";
 const MAX_TEXT = 1500;
-const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/;
+export const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/;
+
+/** The DM picks the voice in the console; it is saved here and read on every request. */
+const VOICE_FILE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", ".archclaude", "narrator-voice");
+export function currentVoice() {
+  try {
+    const v = readFileSync(VOICE_FILE, "utf-8").trim();
+    if (VOICE_RE.test(v)) return v;
+  } catch { /* not chosen yet */ }
+  return DEFAULT_VOICE;
+}
 
 /** How each narration intensity sounds: a narrator reads slower and lower than a newsreader. */
 const DELIVERY = {
@@ -84,7 +95,7 @@ export async function handleTts(req, res, pathname) {
   if (pathname === "/tts/voices" && req.method === "GET") {
     const data = await listVoices();
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-    res.end(JSON.stringify({ ...data, default: DEFAULT_VOICE }));
+    res.end(JSON.stringify({ ...data, default: DEFAULT_VOICE, current: currentVoice() }));
     return true;
   }
   if (pathname !== "/tts") return false;
@@ -94,7 +105,7 @@ export async function handleTts(req, res, pathname) {
   try { body = await readJson(req); } catch { res.writeHead(400).end("Bad request"); return true; }
   const text = speakable(body.text);
   if (!text) { res.writeHead(400).end("No text"); return true; }
-  const voice = VOICE_RE.test(body.voice ?? "") ? body.voice : DEFAULT_VOICE;
+  const voice = VOICE_RE.test(body.voice ?? "") ? body.voice : currentVoice();
   const { rate, pitch } = DELIVERY[body.intensity] ?? DELIVERY.normal;
 
   // `--text=` keeps a sentence that starts with "-" from being read as a flag.

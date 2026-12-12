@@ -50,6 +50,8 @@ function getArgs() {
     host: get("--host") ?? "127.0.0.1",
     hubPort: parseInt(get("--hub-port") ?? String(DEFAULT_HUB_PORT), 10),
     model: get("--model") ?? process.env.ARCHCLAUDE_DM_MODEL,
+    /** The TV Display, which speaks the narration (and previews voices for the console). */
+    tvPort: parseInt(get("--tv-port") ?? "3200", 10),
   };
 }
 
@@ -60,7 +62,7 @@ interface SessionFile {
 }
 
 async function main() {
-  const { port, host, hubPort, model } = getArgs();
+  const { port, host, hubPort, model, tvPort } = getArgs();
   const here = fileURLToPath(import.meta.url);
   const repoRoot = findRepoRoot(here) ?? process.cwd();
   let campaignDir = resolveCampaignDir({ fromUrl: import.meta.url });
@@ -353,6 +355,39 @@ async function main() {
           table.open();
         } else table.close();
         return json(res, table.view());
+      }
+      // ── Narrator voice (spoken by the TV; see scripts/lib/tts.mjs) ──
+      if (path === "/api/console/voice" && req.method === "GET") {
+        try {
+          const r = await fetch(`http://127.0.0.1:${tvPort}/tts/voices`);
+          return json(res, await r.json());
+        } catch {
+          return json(res, { available: false, voices: [], error: "La TV no está corriendo" });
+        }
+      }
+      if (path === "/api/console/voice" && req.method === "POST") {
+        const { voice } = await readBody(req);
+        if (typeof voice !== "string" || !/^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice)) {
+          return json(res, { error: "Voz inválida" }, 400);
+        }
+        mkdirSync(join(repoRoot, ".archclaude"), { recursive: true });
+        writeFileSync(join(repoRoot, ".archclaude", "narrator-voice"), voice + "\n");
+        return json(res, { voice });
+      }
+      if (path === "/api/console/voice/preview" && req.method === "POST") {
+        const { voice } = await readBody(req);
+        try {
+          const r = await fetch(`http://127.0.0.1:${tvPort}/tts`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ voice, text: "La niebla se arrastra entre los árboles. Algo acecha en la oscuridad, esperando." }),
+          });
+          if (!r.ok) return json(res, { error: await r.text() }, r.status);
+          res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+          return res.end(Buffer.from(await r.arrayBuffer()));
+        } catch {
+          return json(res, { error: "La TV no está corriendo" }, 502);
+        }
       }
       if (path === "/api/console/kick" && req.method === "POST") {
         const { pc_id } = await readBody(req);

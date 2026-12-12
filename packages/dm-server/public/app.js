@@ -326,3 +326,54 @@ function connect() {
   };
 }
 connect();
+
+// ── Narrator voice: the TV reads narration aloud with the voice chosen here ──
+
+const voiceSelect = document.getElementById("voice");
+const voiceMsg = document.getElementById("voice-msg");
+const voicePlayer = new Audio();
+
+function voiceNote(text) {
+  voiceMsg.textContent = text ?? "";
+  voiceMsg.classList.toggle("hidden", !text);
+}
+
+function voiceLabel(v) {
+  const [, country, name] = v.id.replace(/Neural$/, "").split("-");
+  return `${name} · ${country}${v.gender === "Female" ? " (femenina)" : ""}`;
+}
+
+async function loadVoices() {
+  try {
+    const data = await (await fetch("/api/console/voice")).json();
+    if (!data.available) {
+      voiceNote(data.error ?? "Voz no disponible: instalá edge-tts con «uv tool install edge-tts» y reiniciá pnpm play.");
+      voiceSelect.disabled = document.getElementById("voice-test").disabled = true;
+      return;
+    }
+    voiceSelect.replaceChildren(...data.voices.map((v) => new Option(voiceLabel(v), v.id)));
+    voiceSelect.value = data.current;
+  } catch {
+    voiceNote("No se pudo cargar la lista de voces.");
+  }
+}
+
+voiceSelect.addEventListener("change", async () => {
+  const r = await post("/api/console/voice", { voice: voiceSelect.value });
+  voiceNote(r.error ?? null);
+});
+
+document.getElementById("voice-test").addEventListener("click", async () => {
+  voiceNote("Generando…");
+  const r = await fetch("/api/console/voice/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice: voiceSelect.value }),
+  });
+  if (!r.ok) return voiceNote((await r.json().catch(() => ({}))).error ?? "No se pudo generar la voz.");
+  voiceNote(null);
+  voicePlayer.src = URL.createObjectURL(await r.blob());
+  voicePlayer.play().catch(() => voiceNote("El navegador bloqueó el audio: tocá Probar de nuevo."));
+});
+
+loadVoices();

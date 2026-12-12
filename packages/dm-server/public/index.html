@@ -63,6 +63,13 @@
         <button class="k-btn wide" data-prompt="Terminá la sesión: escribí el resumen (session-summary), llamá end_session y despedí a la mesa en la TV.">Terminar sesión</button>
       </div>
 
+      <label class="field-label" for="voice">Voz del narrador (suena en la TV)</label>
+      <div class="campaign-row">
+        <select id="voice" class="k-input"></select>
+        <button id="voice-test" class="k-btn" type="button" title="Escuchar cómo suena esta voz">Probar</button>
+      </div>
+      <p id="voice-msg" class="muted small hidden"></p>
+
       <h2>Acciones de los jugadores <span id="pending-count" class="k-badge">0</span></h2>
       <div class="k-divider" aria-hidden="true"></div>
       <ul id="pending"><li class="none">Nada pendiente</li></ul>

@@ -22,10 +22,6 @@
 
       <!-- The chronicle: every passage of narration opens with an illuminated initial -->
       <section id="folio" class="k-parchment" aria-label="Narration">
-        <div id="narrator" aria-label="Voz del narrador">
-          <button id="narrator-toggle" class="k-btn" type="button" aria-pressed="false">Activar voz del narrador</button>
-          <select id="narrator-voice" class="k-input hidden" aria-label="Voz"></select>
-        </div>
         <header id="table-card" class="hidden">
           <h2 id="table-campaign"></h2>
           <p id="table-seats"></p>
@@ -40,6 +36,13 @@
       <ul id="party-list"></ul>
     </footer>
   </div>
+
+  <!-- The narrator's voice: a small speaker in the corner, outside the folio -->
+  <button id="narrator-toggle" type="button" aria-pressed="false" title="Activar la voz del narrador" aria-label="Activar la voz del narrador">
+    <svg class="icon-on" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4ZM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg>
+    <svg class="icon-off" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm18.3 6.9-1.4 1.4L17 14.4l-2.9 2.9-1.4-1.4 2.9-2.9-2.9-2.9 1.4-1.4 2.9 2.9 2.9-2.9 1.4 1.4-2.9 2.9 2.9 2.9Z"/></svg>
+    <span id="narrator-hint" class="hidden"></span>
+  </button>
 
   <script src="app.js"></script>
 </body>
