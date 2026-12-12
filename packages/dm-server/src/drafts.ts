@@ -19,6 +19,8 @@ export type DraftStatus = "editing" | "submitted" | "approved";
 
 export interface Draft {
   id: string;
+  /** "levelup": the DM granted a level and the player picks what it brings (reached through their seat). */
+  kind?: "create" | "levelup";
   campaign_dir: string;
   player: string;
   build: Build;
@@ -73,11 +75,36 @@ export class Drafts {
   byToken(token: string | undefined, campaignDir: string): Draft | undefined {
     if (!token) return undefined;
     const h = hash(token);
-    return this.drafts.find((d) => d.token_hash === h && d.campaign_dir === campaignDir);
+    return this.drafts.find((d) => d.token_hash && d.token_hash === h && d.campaign_dir === campaignDir);
   }
 
   byId(id: string, campaignDir: string): Draft | undefined {
     return this.drafts.find((d) => d.id === id && d.campaign_dir === campaignDir);
+  }
+
+  /** The pending level-up of a character, if the DM granted one. */
+  levelUpOf(pcId: number, campaignDir: string): Draft | undefined {
+    return this.drafts.find((d) => d.kind === "levelup" && d.pc_id === pcId && d.campaign_dir === campaignDir);
+  }
+
+  startLevelUp(campaignDir: string, pc: { id: number; name: string }, player: string, build: Build): Draft {
+    const existing = this.levelUpOf(pc.id, campaignDir);
+    if (existing) return existing;
+    const draft: Draft = {
+      id: randomUUID(),
+      kind: "levelup",
+      campaign_dir: campaignDir,
+      player,
+      build,
+      status: "editing",
+      updated: new Date().toISOString(),
+      pc_id: pc.id,
+      pc_name: pc.name,
+      token_hash: "", // reached through the player's seat, not a draft token
+    };
+    this.drafts.push(draft);
+    this.changed();
+    return draft;
   }
 
   list(campaignDir: string): Draft[] {
@@ -87,7 +114,7 @@ export class Drafts {
   /** Saves the player's progress. Editing a submitted draft takes it back from the DM. */
   save(d: Draft, build: Build): void {
     if (d.status === "approved") throw new TableError("Este personaje ya fue aprobado.", 409);
-    d.build = { ...build, player: d.player };
+    d.build = d.kind === "levelup" ? build : { ...build, player: d.player };
     d.status = "editing";
     d.updated = new Date().toISOString();
     this.changed();

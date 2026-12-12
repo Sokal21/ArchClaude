@@ -19,6 +19,9 @@ const creator = {
   dirty: false,
   search: {},
   expanded: new Set(), // finished choices the player reopened
+  mode: "create", // or "levelup": the DM granted a level to the character this phone plays
+  levelupIds: new Set(), // choices the new level brings (the rest stays locked)
+  levelupFrom: null, // numbers before leveling, to show what changed
   rolls: {}, // dice shown next to rolled ability scores
 };
 
@@ -35,9 +38,10 @@ function setDraftToken(t) {
 }
 
 async function draftApi(path, method = "GET", body) {
+  if (creator.mode === "levelup") path = path.replace("/api/create/draft", "/api/levelup");
   const res = await fetch(`${API_URL}${path}`, {
     method,
-    headers: { "Content-Type": "application/json", "X-Draft-Token": creator.token ?? "" },
+    headers: { "Content-Type": "application/json", "X-Draft-Token": creator.token ?? "", "X-Seat-Token": getSeatToken() },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -61,7 +65,18 @@ const STEPS = [
 
 function visibleSteps() {
   const groups = new Set((creator.result?.choices ?? []).map((c) => c.group));
+  if (creator.mode === "levelup") {
+    const fresh = new Set(levelUpChoices().map((c) => c.group));
+    return STEPS.filter((s) => (s.group && (fresh.has(s.group) || (s.group === "spells" && groups.has("spells")))) || s.id === "story" || s.id === "review")
+      .map((s) => (s.id === "story" ? { ...s, title: "Puntos de golpe" } : s));
+  }
   return STEPS.filter((s) => !["level", "spells"].includes(s.id) || groups.has(s.group));
+}
+
+/** In a level-up, the choices the new level brings (and anything nested under them). */
+function levelUpChoices() {
+  return (creator.result?.choices ?? []).filter((c) =>
+    !c.done || creator.levelupIds.has(c.id) || [...creator.levelupIds].some((id) => c.id.startsWith(`${id}/`)));
 }
 
 function stepPending(step) {
@@ -77,6 +92,7 @@ function stepPending(step) {
 // ── Opening and closing ──
 
 async function openCreator() {
+  creator.mode = "create";
   const err = document.getElementById("lobby-error");
   const player = document.getElementById("lobby-player").value.trim();
   if (!player) {
@@ -116,6 +132,7 @@ function showDraft(data) {
 
 function closeCreator() {
   document.getElementById("creator").classList.add("hidden");
+  creator.mode = "create";
   refreshTable();
 }
 
@@ -278,7 +295,9 @@ function renderStart(body) {
 }
 
 function renderGroup(body, group) {
-  const choices = (creator.result?.choices ?? []).filter((c) => c.group === group);
+  const all = (creator.result?.choices ?? []).filter((c) => c.group === group);
+  // Leveling up: earlier picks stay; spells can be swapped (5e lets known casters trade one per level).
+  const choices = creator.mode === "levelup" && group !== "spells" ? all.filter((c) => levelUpChoices().includes(c)) : all;
   if (!choices.length) {
     body.appendChild(el("p", "creator-lead", group === "equipment" ? "Elegí primero clase y trasfondo." : "Nada para elegir acá todavía."));
     return;
@@ -463,6 +482,7 @@ function renderAbilities(body) {
 function renderStory(body) {
   const level = creator.build.level ?? 1;
   const hitDie = Number(String(creator.result?.preview?.hitDie ?? "d8").slice(1));
+  if (creator.mode === "levelup") return renderLevelHp(body, level, hitDie);
   if (level > 1) {
     const hp = (creator.build.hp ??= { method: "average" });
     body.appendChild(el("h3", "creator-sub", "Puntos de golpe"));
@@ -519,6 +539,41 @@ function renderStory(body) {
     f.appendChild(input);
     body.appendChild(f);
   }
+}
+
+function renderLevelHp(body, level, hitDie) {
+  const rolls = creator.build.hp?.method === "rolled" ? [...(creator.build.hp.rolls ?? [])] : [];
+  while (rolls.length < level - 1) rolls.push(null);
+  const mine = rolls[level - 2];
+  const con = creator.result?.preview?.modifiers?.con ?? 0;
+  const setRoll = (v) => {
+    rolls[level - 2] = v;
+    creator.build.hp = rolls.some((r) => r !== null) ? { method: "rolled", rolls } : { method: "average" };
+    changed();
+  };
+  body.appendChild(el("p", "creator-lead", `Nivel ${level}: sumás un d${hitDie} + tu Constitución (${con >= 0 ? "+" : ""}${con}).`));
+  const tabs = el("div", "creator-tabs");
+  for (const [label, on, act] of [["Promedio", mine === null, () => setRoll(null)], ["Tirar", mine !== null, () => setRoll(1 + Math.floor(Math.random() * hitDie))]]) {
+    const t = el("button", `k-btn${on ? " primary" : ""}`, label);
+    t.type = "button";
+    t.onclick = act;
+    tabs.appendChild(t);
+  }
+  body.appendChild(tabs);
+  if (mine !== null) {
+    const f = el("label", "creator-field", `Tu d${hitDie} (o escribí lo que sacaste con dados de verdad)`);
+    const input = el("input");
+    input.type = "number";
+    input.min = "1";
+    input.max = String(hitDie);
+    input.inputMode = "numeric";
+    input.value = String(mine);
+    input.onchange = () => setRoll(Number(input.value));
+    f.appendChild(input);
+    body.appendChild(f);
+  }
+  const gained = Math.max(1, (mine ?? Math.floor(hitDie / 2) + 1) + con);
+  body.appendChild(el("p", "creator-hint", `Ganás ${gained} PG en este nivel.`));
 }
 
 // ── Review ──
@@ -584,6 +639,21 @@ function renderReview(body) {
   line("Equipo", (s.equipment ?? []).slice(0, 30).map((e) => `${e.qty > 1 ? `${e.qty}× ` : ""}${e.name}`).join(", "));
   body.appendChild(card);
 
+  if (creator.mode === "levelup") {
+    const from = creator.levelupFrom ?? {};
+    const changes = [
+      [`Nivel`, from.level, s.level], ["PG", from.maxHp, s.maxHp], ["Competencia", signedNum(from.proficiencyBonus), signedNum(s.proficiencyBonus)],
+    ].filter(([, a, b]) => a !== undefined && a !== b).map(([l, a, b]) => `${l} ${a} → ${b}`);
+    if (changes.length) card.insertBefore(el("p", "creator-sheet-sub", changes.join(" · ")), card.children[2]);
+    const go = el("button", "k-btn primary creator-send", `Subir a nivel ${creator.build.level}`);
+    go.type = "button";
+    go.disabled = !r?.complete;
+    go.onclick = applyLevelUp;
+    body.appendChild(go);
+    if (!r?.complete) body.appendChild(el("p", "creator-hint", "Cuando no falte nada, vas a poder confirmarlo."));
+    return;
+  }
+
   const send = el("button", "k-btn primary creator-send", "Enviar al DM");
   send.type = "button";
   send.disabled = !r?.complete;
@@ -646,6 +716,44 @@ async function discardDraft() {
   closeCreator();
 }
 
+// ── Level up ──
+
+/** Shows the "level up" banner when the DM granted one to the character this phone plays. */
+async function refreshLevelUp() {
+  const banner = document.getElementById("levelup-banner");
+  if (!banner || !getSeatToken()) return banner?.classList.add("hidden");
+  const r = await fetch(`${API_URL}/api/levelup`, { headers: { "X-Seat-Token": getSeatToken() } }).then((x) => x.json()).catch(() => null);
+  const d = r?.draft;
+  banner.classList.toggle("hidden", !d);
+  if (d) banner.querySelector("span").textContent = `¡${d.pc_name} puede subir a nivel ${d.build.level}!`;
+}
+
+async function openLevelUp() {
+  creator.mode = "levelup";
+  creator.rules ??= await fetch(`${API_URL}/api/create/rules`).then((r) => r.json()).catch(() => null);
+  const r = await draftApi("/api/levelup");
+  if (!r.ok || !r.data.draft) {
+    creator.mode = "create";
+    return refreshLevelUp();
+  }
+  creator.levelupIds = new Set(r.data.result.choices.filter((c) => !c.done).map((c) => c.id));
+  creator.levelupFrom = { level: r.data.draft.build.level - 1, maxHp: selectedPc?.max_hp, proficiencyBonus: Math.ceil((r.data.draft.build.level - 1) / 4) + 1 };
+  creator.expanded = new Set();
+  creator.step = 0;
+  showDraft(r.data);
+}
+
+async function applyLevelUp() {
+  await save();
+  const r = await draftApi("/api/levelup/apply", "POST", {});
+  if (!r.ok) return showCreatorError(r.data.error ?? "No se pudo subir de nivel.");
+  document.getElementById("creator").classList.add("hidden");
+  creator.mode = "create";
+  showResult(`¡Nivel ${r.data.level}! Ganaste ${r.data.gained} PG.`);
+  document.getElementById("levelup-banner").classList.add("hidden");
+  refreshCombatState();
+}
+
 // ── Live numbers ──
 
 function renderPreview() {
@@ -666,4 +774,6 @@ document.getElementById("creator-next").onclick = () => { creator.step = Math.mi
 document.getElementById("creator-close").onclick = closeCreator;
 document.getElementById("lobby-create").onclick = openCreator;
 document.getElementById("lobby-draft").onclick = openCreator;
+document.getElementById("levelup-open").onclick = openLevelUp;
 refreshDraftHint();
+refreshLevelUp();

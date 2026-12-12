@@ -1,7 +1,7 @@
 export * from "./types.js";
 export { loadSrd } from "./srd.js";
 export { mergeHomebrew, loadHomebrewFile, HOMEBREW_FILE, type HomebrewResult } from "./homebrew.js";
-export { sheetToMarkdown, characterSlug } from "./sheet-markdown.js";
+export { sheetToMarkdown, updateSheetMarkdown, simpleLevelUp, buildFromMarkdown, characterSlug } from "./sheet-markdown.js";
 export { resolveBuild, cleanBuild, pickedField, STANDARD_ARRAY, POINT_BUY_BUDGET, POINT_BUY_COST, ABILITY_NAMES } from "./builder.js";
 
 import { loadSrd } from "./srd.js";

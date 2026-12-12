@@ -190,3 +190,15 @@ aside h2 + .k-divider { margin: 4px 0 16px; }
 #draft-note { width: 100%; font: inherit; color: var(--ink); }
 .draft-msg { color: var(--rubric-dark); font-weight: 600; margin-top: 8px; }
 .draft-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* ── Characters (level up) ── */
+#pcs { list-style: none; padding: 0; margin: 0 0 8px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(184, 145, 58, .3); }
+#pcs li { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; font-size: var(--t-sm); color: var(--candle); border-bottom: 1px solid rgba(184, 145, 58, .15); }
+#pcs li:last-child { border-bottom: 0; }
+#pcs .pc { flex: 1; min-width: 0; }
+#pcs .pc b { color: #f1e3c4; font-weight: 600; }
+#pcs .pc-wait { font-size: var(--t-xs); color: var(--gold-bright); font-style: italic; }
+#pcs .small-btn { min-height: 30px; padding: 0 10px; font-size: var(--t-xs); }
+#pcs .seat-kick { background: none; border: 0; color: var(--candle-dim); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 2px 4px; }
+#pcs .seat-kick:hover { color: #f0a089; }
+#pcs-msg { margin: 0 0 18px; }

@@ -6,7 +6,7 @@
  */
 
 import matter from "gray-matter";
-import type { Build, Sheet } from "./types.js";
+import type { Build, Content, Sheet } from "./types.js";
 import { ABILITIES } from "./types.js";
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -117,4 +117,68 @@ export function sheetToMarkdown(sheet: Sheet, build: Build): string {
   }
 
   return matter.stringify(lines.join("\n"), clean);
+}
+
+/** The sections the engine owns; everything else in a dossier is the DM's and is kept. */
+const GENERATED_SECTIONS = ["Ability Scores", "Proficiencies", "Features", "Spells"];
+
+function splitSections(body: string): { head: string; sections: { title: string; text: string }[] } {
+  const parts = body.split(/^(?=## )/m);
+  const head = parts[0].startsWith("## ") ? "" : parts.shift() ?? "";
+  return { head, sections: parts.map((p) => ({ title: p.match(/^## (.+)$/m)?.[1].trim() ?? "", text: p })) };
+}
+
+/**
+ * Rewrites a dossier after a level-up: the frontmatter and the generated
+ * sections come from the new sheet; the intro, equipment, personality and any
+ * section the DM added stay as they were.
+ */
+export function updateSheetMarkdown(oldMd: string, sheet: Sheet, build: Build): string {
+  const old = matter(oldMd);
+  const fresh = matter(sheetToMarkdown(sheet, build));
+  const data = { ...old.data, ...fresh.data };
+
+  const oldBody = splitSections(old.content);
+  const newBody = splitSections(fresh.content);
+  const newByTitle = new Map(newBody.sections.map((s) => [s.title, s.text]));
+  const sections = oldBody.sections.map((s) => (GENERATED_SECTIONS.includes(s.title) && newByTitle.has(s.title) ? { ...s, text: newByTitle.get(s.title)! } : s));
+  // A section the sheet didn't have yet (Spells, when a paladin reaches 2nd level) goes before Equipment.
+  for (const title of GENERATED_SECTIONS) {
+    if (!newByTitle.has(title) || sections.some((s) => s.title === title)) continue;
+    const at = sections.findIndex((s) => s.title === "Equipment");
+    sections.splice(at >= 0 ? at : sections.length, 0, { title, text: newByTitle.get(title)! });
+  }
+  const head = oldBody.head.replace(/de nivel \d+/, `de nivel ${sheet.level}`);
+  const body = head + sections.map((s) => (s.text.endsWith("\n") ? s.text : `${s.text}\n`)).join("");
+  return matter.stringify(body, JSON.parse(JSON.stringify(data)));
+}
+
+/**
+ * Levels up a hand-written dossier (no build to replay): +1 level, average hit
+ * points, and the class's spell slots. New features are left to the DM.
+ */
+export function simpleLevelUp(oldMd: string, content: Content, conScore: number): { md: string; level: number; gained: number } {
+  const old = matter(oldMd);
+  const fm = { ...old.data } as Record<string, unknown>;
+  const level = Number(fm.level ?? 1) + 1;
+  if (level > 20) throw new Error("Ya está en nivel 20.");
+  const cls = content.classes.find((c) => c.name.toLowerCase() === String(fm.class ?? "").toLowerCase());
+  const hitDie = cls?.hitDie ?? (Number(String(fm.hit_die ?? "d8").replace(/\D/g, "")) || 8);
+  const gained = Math.max(1, Math.floor(hitDie / 2) + 1 + Math.floor((conScore - 10) / 2));
+  fm.level = level;
+  fm.max_hp = Number(fm.max_hp ?? 0) + gained;
+  if (typeof fm.proficiency_bonus === "number") fm.proficiency_bonus = Math.ceil(level / 4) + 1;
+  const row = cls?.levels[level - 1]?.spellcasting;
+  if (cls?.spellcasting && level >= cls.spellcasting.startLevel && row) {
+    const slots: Record<string, number> = {};
+    row.slots.forEach((n, i) => { if (n > 0) slots[String(i + 1)] = n; });
+    if (Object.keys(slots).length) fm.spell_slots = slots;
+  }
+  return { md: matter.stringify(old.content, JSON.parse(JSON.stringify(fm))), level, gained };
+}
+
+/** The build a dossier was created from, if the wizard made it. */
+export function buildFromMarkdown(md: string): Build | undefined {
+  const b = matter(md).data.build as Build | undefined;
+  return b && typeof b === "object" && b.choices ? b : undefined;
 }

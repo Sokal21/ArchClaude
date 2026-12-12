@@ -85,7 +85,7 @@ export function serveStatic({ publicDir, port, name, apiPort = 3500, hubPort = 3
   const handler = async (req, res) => {
     const pathname = (req.url ?? "/").split("?")[0];
     // The table (seats) and new-character drafts live in the DM console; only these routes are exposed from it.
-    if (tablePort && (["/api/table", "/api/table/claim", "/api/table/release"].includes(pathname) || pathname.startsWith("/api/create/"))) {
+    if (tablePort && (["/api/table", "/api/table/claim", "/api/table/release"].includes(pathname) || pathname.startsWith("/api/create/") || pathname.startsWith("/api/levelup"))) {
       return proxyHttp(req, res, tablePort, "The DM console is not running");
     }
     if (tts && (pathname === "/tts" || pathname === "/tts/voices")) {

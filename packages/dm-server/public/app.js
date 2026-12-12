@@ -251,6 +251,7 @@ function renderState(s) {
   lastState = s;
   renderTable(s);
   renderDrafts(s.drafts ?? []);
+  renderPcs(s.characters ?? [], s.level_ups ?? []);
   const status = document.getElementById("status");
   document.getElementById("status-text").textContent = s.busy ? "Claude está pensando…" : s.inbox ? "En cola" : "Esperando";
   status.className = `k-pill status ${s.busy ? "busy" : "idle"}`;
@@ -480,3 +481,55 @@ document.getElementById("draft-return").addEventListener("click", async () => {
   if (r.error) return draftMsg(r.error);
   document.getElementById("draft-dialog").close();
 });
+
+// ── Characters: level up ──
+
+let lastPcs = "";
+
+function renderPcs(characters, levelUps) {
+  const key = JSON.stringify([characters, levelUps]);
+  if (key === lastPcs) return;
+  lastPcs = key;
+  document.getElementById("pcs-section").classList.toggle("hidden", !characters.length);
+  document.getElementById("pcs").replaceChildren(...characters.map((pc) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "pc";
+    const b = document.createElement("b");
+    b.textContent = pc.name;
+    name.append(b, document.createTextNode(` · ${pc.class ?? "?"} ${pc.level}`));
+    li.appendChild(name);
+    const pending = levelUps.find((l) => l.pc_id === pc.id);
+    if (pending) {
+      const wait = document.createElement("span");
+      wait.className = "pc-wait";
+      wait.textContent = `eligiendo nivel ${pending.level}…`;
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "seat-kick";
+      cancel.textContent = "×";
+      cancel.title = "Cancelar la subida de nivel";
+      cancel.setAttribute("aria-label", `Cancelar la subida de nivel de ${pc.name}`);
+      cancel.onclick = () => post("/api/console/levelup/cancel", { pc_id: pc.id });
+      li.append(wait, cancel);
+    } else if (pc.level < 20) {
+      const up = document.createElement("button");
+      up.type = "button";
+      up.className = "k-btn small-btn";
+      up.textContent = "Subir nivel";
+      up.title = `Subir a ${pc.name} a nivel ${pc.level + 1}`;
+      up.onclick = async () => {
+        up.disabled = true;
+        const r = await post("/api/console/levelup", { pc_id: pc.id });
+        const msg = document.getElementById("pcs-msg");
+        msg.textContent = r.error ?? (r.mode === "simple"
+          ? `${pc.name} subió a nivel ${r.level} (+${r.gained} PG). Su ficha es manual: agregá los rasgos nuevos a mano.`
+          : `${pc.name} puede subir a nivel ${r.level}: el jugador elige lo nuevo desde su celular.`);
+        msg.classList.remove("hidden");
+        up.disabled = false;
+      };
+      li.appendChild(up);
+    }
+    return li;
+  }));
+}

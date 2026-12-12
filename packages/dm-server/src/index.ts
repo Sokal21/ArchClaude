@@ -32,6 +32,7 @@ import { Table, TableError, TABLE_FILE, listCampaigns, isKnownCampaign, slugify,
 import { Drafts, DRAFTS_FILE, type Draft } from "./drafts.js";
 import {
   loadContent, resolveBuild, cleanBuild, sheetToMarkdown, characterSlug,
+  updateSheetMarkdown, simpleLevelUp, buildFromMarkdown,
   STANDARD_ARRAY, POINT_BUY_BUDGET, POINT_BUY_COST, type Build,
 } from "@archclaude/rules";
 
@@ -169,6 +170,38 @@ async function main() {
     };
   };
   const nameTaken = (name: string) => Boolean(name.trim() && pcs.getByName(name.trim()));
+
+  // ── Level up: the DM grants it; the player picks what the new level brings ──
+  const sheetOf = (pcId: number) => {
+    const pc = pcs.getById(pcId);
+    if (!pc?.dossier_file) return undefined;
+    const file = join(campaignDir, pc.dossier_file);
+    return existsSync(file) ? { pc, file, md: readFileSync(file, "utf-8") } : undefined;
+  };
+  /** Earlier levels stay as they were; only new choices, spells (swaps) and this level's HP roll come from the phone. */
+  const lockLevelUp = (base: Build, level: number, incoming: Partial<Build>): Build => {
+    const choices: Record<string, string[]> = { ...(incoming.choices ?? {}) };
+    for (const [k, v] of Object.entries(base.choices)) if (!k.startsWith("spells:")) choices[k] = v;
+    const earlier = base.hp?.method === "rolled" ? (base.hp.rolls ?? []).slice(0, level - 2) : [];
+    while (earlier.length < level - 2) earlier.push(null);
+    const roll = incoming.hp?.method === "rolled" ? incoming.hp.rolls?.[level - 2] ?? null : null;
+    const rolls = [...earlier, roll];
+    const hp: Build["hp"] = rolls.some((r) => r !== null) ? { method: "rolled", rolls } : { method: "average" };
+    return { ...base, level, choices, hp, personality: incoming.personality ?? base.personality };
+  };
+  /** Writes the new level into the dossier and the database; current HP and hit dice grow with it. */
+  const applyLevel = (pcId: number, md: string, file: string) => {
+    const before = pcs.getById(pcId)!;
+    writeFileSync(file, md);
+    indexCampaign(db);
+    const after = pcs.getById(pcId)!;
+    const gained = Math.max(0, after.max_hp - before.max_hp);
+    pcs.update(pcId, {
+      current_hp: Math.min(after.max_hp, before.current_hp + gained),
+      hit_dice_current: Math.min(after.level, (before.hit_dice_current ?? before.level) + (after.level - before.level)),
+    });
+    return { level: after.level, gained };
+  };
   const draftSummary = (d: Draft) => {
     const r = evaluate(d.build);
     return { ...Drafts.view(d), complete: r.complete, issues: r.issues, preview: r.preview };
@@ -221,8 +254,10 @@ async function main() {
     // The console only listens on localhost and phones never reach /api/state.
     table_pin: tablePin,
     characters: characters(),
-    drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved")
+    drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved" && d.kind !== "levelup")
       .map((d) => ({ id: d.id, player: d.player, name: d.build.name, status: d.status, updated: d.updated })),
+    level_ups: drafts.list(campaignDir).filter((d) => d.kind === "levelup")
+      .map((d) => ({ pc_id: d.pc_id, pc_name: d.pc_name, player: d.player, level: d.build.level })),
     model: model ?? "default",
     inbox: dmInbox.length,
     cost_usd: Math.round(costUsd * 10000) / 10000,
@@ -355,6 +390,36 @@ async function main() {
         return json(res, { released: token ? table.release(token) : false });
       }
 
+      // ── Phones: the level-up the DM granted to the character this phone plays ──
+      if (path.startsWith("/api/levelup")) {
+        const seat = table.seatOf(seatToken(req));
+        const draft = seat ? drafts.levelUpOf(seat.pc_id, campaignDir) : undefined;
+        if (path === "/api/levelup" && req.method === "GET") {
+          return json(res, draft ? { draft: Drafts.view(draft), result: evaluate(draft.build) } : { draft: null });
+        }
+        if (!draft) return json(res, { error: "No tenés una subida de nivel pendiente." }, 404);
+        const sheet = sheetOf(draft.pc_id!);
+        const base = sheet && buildFromMarkdown(sheet.md);
+        if (!sheet || !base) return json(res, { error: "No encontré la ficha de tu personaje." }, 404);
+        if (path === "/api/levelup" && req.method === "PUT") {
+          const { build } = await readBody(req);
+          const locked = lockLevelUp(base, draft.build.level, (build ?? {}) as Partial<Build>);
+          drafts.save(draft, cleanBuild(locked, loadContent(campaignDir).content));
+          return json(res, { draft: Drafts.view(draft), result: evaluate(draft.build) });
+        }
+        if (path === "/api/levelup/apply" && req.method === "POST") {
+          const { content } = loadContent(campaignDir);
+          const r = resolveBuild(draft.build, content);
+          if (!r.sheet) return json(res, { error: "Todavía faltan elecciones.", result: evaluate(draft.build) }, 409);
+          const { level, gained } = applyLevel(draft.pc_id!, updateSheetMarkdown(sheet.md, r.sheet, draft.build), sheet.file);
+          drafts.remove(draft);
+          emit({ type: "log", text: `${draft.pc_name} subió a nivel ${level} (+${gained} PG).` });
+          publishTable();
+          return json(res, { level, gained });
+        }
+        return json(res, { error: "Not found" }, 404);
+      }
+
       // ── Phones: build a new character and send it to the DM ──
       if (path === "/api/create/rules" && req.method === "GET") {
         return json(res, { standard_array: STANDARD_ARRAY, point_buy: { budget: POINT_BUY_BUDGET, cost: POINT_BUY_COST } });
@@ -369,7 +434,9 @@ async function main() {
         const draft = drafts.byToken(draftToken(req), campaignDir);
         if (!draft) return json(res, { error: "No encontré tu personaje en esta campaña.", no_draft: true }, 404);
         if (path === "/api/create/draft" && req.method === "GET") {
-          return json(res, { draft: Drafts.view(draft), result: evaluate(draft.build), seat_token: drafts.takeSeatToken(draft) ?? null });
+          const out = { draft: Drafts.view(draft), result: evaluate(draft.build), seat_token: drafts.takeSeatToken(draft) ?? null };
+          if (draft.status === "approved") drafts.remove(draft); // the phone now knows; nothing left to keep
+          return json(res, out);
         }
         if (path === "/api/create/draft" && req.method === "PUT") {
           const { build } = await readBody(req);
@@ -404,7 +471,33 @@ async function main() {
 
       // ── Console only (this server listens on localhost; the proxy forwards /api/table and /api/create alone) ──
       if (path === "/api/console/drafts" && req.method === "GET") {
-        return json(res, { drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved").map(draftSummary) });
+        return json(res, { drafts: drafts.list(campaignDir).filter((d) => d.status !== "approved" && d.kind !== "levelup").map(draftSummary) });
+      }
+      if (path === "/api/console/levelup" && req.method === "POST") {
+        const { pc_id } = await readBody(req);
+        const sheet = sheetOf(Number(pc_id));
+        if (!sheet) return json(res, { error: "No encontré la ficha de ese personaje." }, 404);
+        if (sheet.pc.level >= 20) return json(res, { error: `${sheet.pc.name} ya está en nivel 20.` }, 409);
+        const base = buildFromMarkdown(sheet.md);
+        if (!base) {
+          // A hand-written sheet: level, average HP and spell slots; the DM adds the new features.
+          const { md } = simpleLevelUp(sheet.md, loadContent(campaignDir).content, sheet.pc.con);
+          const { level, gained } = applyLevel(sheet.pc.id, md, sheet.file);
+          emit({ type: "log", text: `${sheet.pc.name} subió a nivel ${level} (+${gained} PG). La ficha no fue hecha con el asistente: agregá a mano los rasgos nuevos en ${sheet.pc.dossier_file}.` });
+          publishTable();
+          return json(res, { mode: "simple", level, gained });
+        }
+        const seat = table.view().seats.find((s) => s.pc_id === sheet.pc.id);
+        const draft = drafts.startLevelUp(campaignDir, { id: sheet.pc.id, name: sheet.pc.name }, seat?.player ?? sheet.pc.player_name ?? "", lockLevelUp(base, sheet.pc.level + 1, base));
+        emit({ type: "log", text: `${sheet.pc.name} puede subir a nivel ${draft.build.level}: ${seat ? `${seat.player} elige desde el celular.` : "cuando alguien lo juegue, lo elige desde el celular."}` });
+        publishTable(); // phones re-check their seat and see it
+        return json(res, { mode: "wizard", level: draft.build.level });
+      }
+      if (path === "/api/console/levelup/cancel" && req.method === "POST") {
+        const { pc_id } = await readBody(req);
+        const draft = drafts.levelUpOf(Number(pc_id), campaignDir);
+        if (draft) drafts.remove(draft);
+        return json(res, { cancelled: Boolean(draft) });
       }
       if (path === "/api/console/drafts/return" && req.method === "POST") {
         const { id, note } = await readBody(req);

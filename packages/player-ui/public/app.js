@@ -97,6 +97,7 @@ async function refreshTable() {
   }
   renderLobby();
   renderCombatState();
+  if (typeof refreshLevelUp === "function") refreshLevelUp();
 }
 
 function renderLobby() {

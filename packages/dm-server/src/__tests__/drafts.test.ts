@@ -57,3 +57,15 @@ describe("Drafts", () => {
     expect(new Drafts(f).byToken(token, "/camp")?.player).toBe("Ana");
   });
 });
+
+describe("level-up drafts", () => {
+  it("one per character, not reachable by draft token", () => {
+    const d = new Drafts(file());
+    const build = { name: "Lia", level: 4, choices: {} };
+    const a = d.startLevelUp("/camp", { id: 3, name: "Lia" }, "Ana", build);
+    const b = d.startLevelUp("/camp", { id: 3, name: "Lia" }, "Ana", build);
+    expect(a).toBe(b);
+    expect(d.levelUpOf(3, "/camp")?.kind).toBe("levelup");
+    expect(d.byToken("", "/camp")).toBeUndefined();
+  });
+});

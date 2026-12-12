@@ -593,10 +593,10 @@ function computeHp(build: Build, level: number, hitDie: number, conMod: number, 
   if (rolls && rolls.length !== level - 1) issues.push({ field: "hp", message: `Para tirar los PG hacen falta ${level - 1} tiradas de d${hitDie} (una por nivel después del 1).` });
   for (let l = 2; l <= level; l++) {
     const roll = rolls?.[l - 2];
-    if (rolls && roll !== undefined && !(Number.isInteger(roll) && roll >= 1 && roll <= hitDie)) {
+    if (rolls && roll !== undefined && roll !== null && !(Number.isInteger(roll) && roll >= 1 && roll <= hitDie)) {
       issues.push({ field: "hp", message: `La tirada ${roll} no sale de un d${hitDie}.` });
     }
-    const gained = rolls && Number.isInteger(roll) ? roll! : Math.floor(hitDie / 2) + 1;
+    const gained = rolls && Number.isInteger(roll) ? (roll as number) : Math.floor(hitDie / 2) + 1;
     hp += Math.max(1, gained + conMod);
   }
   if (st.featureIds.has("dwarven-toughness")) hp += level;

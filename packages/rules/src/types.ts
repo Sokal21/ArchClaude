@@ -234,7 +234,8 @@ export interface Build {
   background?: string;
   alignment?: string;
   abilities?: { method: AbilityMethod; scores: Record<Ability, number> };
-  hp?: { method: "average" | "rolled"; rolls?: number[] };
+  /** Rolled hit points: one d(hit die) per level after the 1st; null takes the average for that level. */
+  hp?: { method: "average" | "rolled"; rolls?: (number | null)[] };
   /** Picked options by choice id. */
   choices: Record<string, string[]>;
   personality?: { traits?: string; ideals?: string; bonds?: string; flaws?: string; backstory?: string; appearance?: string };
