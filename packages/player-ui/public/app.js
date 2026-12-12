@@ -606,68 +606,113 @@ for (const s of skills) {
 }
 
 // ── Voice input (browser Speech Recognition API) ──
+//
+// Tap the button once to start, speak, then tap again (or just stop talking)
+// to finish. Chrome and Edge send the audio to their speech service, so it
+// needs internet; Safari needs Dictation enabled; Firefox has no support.
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
-let activeVoiceTarget = null;
+let activeVoiceTarget = null; // a text field id, or null for a voice command
+let listening = false;
+
+const VOICE_ERRORS = {
+  "not-allowed": "El navegador bloqueó el micrófono. Tocá el candado de la barra de direcciones y permití el micrófono.",
+  "service-not-allowed": "Este navegador no deja usar el dictado (Brave y algunos otros lo bloquean). Probá con Chrome, Edge o Safari.",
+  "audio-capture": "No se encontró un micrófono. Revisá que haya uno conectado y elegido en el sistema.",
+  "network": "El dictado necesita internet (Chrome lo procesa en sus servidores) y no pudo conectarse.",
+  "language-not-supported": "El navegador no reconoce el idioma configurado para el dictado.",
+};
+
+function voiceUnavailable() {
+  if (!window.isSecureContext) {
+    const https = `https://${location.hostname}:3443`;
+    return `El micrófono solo funciona con HTTPS o en localhost. Abrí ${https} (aceptá el aviso del certificado) o http://localhost:3400 en esta compu.`;
+  }
+  if (!SpeechRecognition) return "Este navegador no tiene dictado por voz. Usá Chrome, Edge o Safari.";
+  return null;
+}
+
+function setVoiceUi(on) {
+  listening = on;
+  document.querySelectorAll(".mic-btn, .voice-cmd-btn").forEach(b => b.classList.remove("recording"));
+  const cmd = document.getElementById("voice-cmd-label");
+  if (cmd) cmd.textContent = on && !activeVoiceTarget ? "Escuchando… tocá para terminar" : "Decí tu acción";
+  if (!on) return;
+  const btn = activeVoiceTarget
+    ? document.querySelector(`[onclick="voiceInput('${activeVoiceTarget}')"]`)
+    : document.getElementById("voice-cmd-btn");
+  btn?.classList.add("recording");
+}
 
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
   recognition.continuous = false;
   recognition.interimResults = true;
-  // Detect language from browser — supports Spanish, English, etc.
-  recognition.lang = navigator.language || "en-US";
+  recognition.lang = navigator.language || "es-AR";
 
   recognition.onresult = (event) => {
-    const transcript = Array.from(event.results)
-      .map(r => r[0].transcript)
-      .join("");
-
+    const transcript = Array.from(event.results).map(r => r[0].transcript).join("");
     if (activeVoiceTarget) {
-      // Fill a specific text field
       document.getElementById(activeVoiceTarget).value = transcript;
     } else {
-      // Voice command mode — show transcript
-      document.getElementById("voice-transcript").textContent = transcript;
-      document.getElementById("voice-transcript").classList.remove("hidden");
+      const box = document.getElementById("voice-transcript");
+      box.textContent = transcript;
+      box.dataset.heard = "1";
+      box.classList.remove("hidden");
     }
   };
 
   recognition.onend = () => {
-    document.querySelectorAll(".mic-btn, .voice-cmd-btn").forEach(b => b.classList.remove("recording"));
-
-    if (!activeVoiceTarget) {
-      // Voice command finished — process the transcript
-      const transcript = document.getElementById("voice-transcript").textContent;
-      if (transcript) processVoiceCommand(transcript);
-    }
+    const wasCommand = !activeVoiceTarget;
+    setVoiceUi(false);
     activeVoiceTarget = null;
+    if (!wasCommand) return;
+    const box = document.getElementById("voice-transcript");
+    if (box.dataset.heard) {
+      delete box.dataset.heard;
+      processVoiceCommand(box.textContent);
+    } else {
+      box.textContent = "No escuché nada. Tocá el botón y hablá.";
+      setTimeout(() => box.classList.add("hidden"), 3000);
+    }
   };
 
   recognition.onerror = (event) => {
-    if (event.error !== "no-speech") showToast(`Voice error: ${event.error}`);
-    document.querySelectorAll(".mic-btn, .voice-cmd-btn").forEach(b => b.classList.remove("recording"));
-    activeVoiceTarget = null;
+    if (event.error === "no-speech" || event.error === "aborted") return; // onend handles it
+    showToast(VOICE_ERRORS[event.error] || `Error de voz: ${event.error}`);
   };
 }
 
-/** Mic button on a text field — fills the field with speech. */
-function voiceInput(targetId) {
-  if (!recognition) return showToast("Speech recognition not supported in this browser");
-  activeVoiceTarget = targetId;
-  document.querySelector(`[onclick="voiceInput('${targetId}')"]`)?.classList.add("recording");
-  recognition.start();
+function startListening(target) {
+  const problem = voiceUnavailable();
+  if (problem) return showToast(problem);
+  if (listening) { recognition.stop(); return; } // second tap: finish
+  activeVoiceTarget = target;
+  try {
+    recognition.start();
+    setVoiceUi(true);
+  } catch (err) {
+    activeVoiceTarget = null;
+    showToast(`No se pudo usar el micrófono: ${err.message}`);
+  }
 }
 
-/** Global voice command — speaks a full action and routes it. */
+/** Mic button on a text field: fills the field with speech. */
+function voiceInput(targetId) {
+  startListening(targetId);
+}
+
+/** Global voice command: speak a full action, it fills the right tab. */
 function voiceCommand() {
-  if (!recognition) return showToast("Speech recognition not supported in this browser");
-  if (!selectedPc) return showToast("Choose your character first (top of the page).");
-  activeVoiceTarget = null;
-  document.getElementById("voice-cmd-btn").classList.add("recording");
-  document.getElementById("voice-transcript").textContent = "Listening...";
-  document.getElementById("voice-transcript").classList.remove("hidden");
-  recognition.start();
+  if (!listening && !selectedPc) return showToast("Primero elegí tu personaje.");
+  if (!listening && !voiceUnavailable()) {
+    const box = document.getElementById("voice-transcript");
+    box.textContent = "Escuchando…";
+    delete box.dataset.heard;
+    box.classList.remove("hidden");
+  }
+  startListening(null);
 }
 
 /** Parse a spoken command and route to the right action. */
@@ -710,7 +755,9 @@ async function processVoiceCommand(text) {
     showResult(`Voice: "${text}" → creative action`);
   }
 
-  setTimeout(() => document.getElementById("voice-transcript").classList.add("hidden"), 3000);
+  const box = document.getElementById("voice-transcript");
+  box.textContent = `"${text}" — revisalo abajo y tocá enviar.`;
+  setTimeout(() => box.classList.add("hidden"), 6000);
 }
 
 // ── Start ──
