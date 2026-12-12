@@ -645,11 +645,18 @@ function setVoiceUi(on) {
   btn?.classList.add("recording");
 }
 
+/** Dictation language: the player's choice, else Spanish (the table plays in Spanish). */
+function voiceLang() {
+  try { const saved = localStorage.getItem("archclaude-voice-lang"); if (saved) return saved; } catch { /* no storage */ }
+  const es = (navigator.languages || [navigator.language]).find(l => l && l.toLowerCase().startsWith("es"));
+  return es || "es-AR";
+}
+
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
   recognition.continuous = false;
   recognition.interimResults = true;
-  recognition.lang = navigator.language || "es-AR";
+  recognition.lang = voiceLang();
 
   recognition.onresult = (event) => {
     const transcript = Array.from(event.results).map(r => r[0].transcript).join("");
@@ -682,6 +689,17 @@ if (SpeechRecognition) {
     if (event.error === "no-speech" || event.error === "aborted") return; // onend handles it
     showToast(VOICE_ERRORS[event.error] || `Error de voz: ${event.error}`);
   };
+}
+
+const langSelect = document.getElementById("voice-lang");
+if (langSelect) {
+  const current = voiceLang();
+  if (![...langSelect.options].some(o => o.value === current)) langSelect.add(new Option(current, current));
+  langSelect.value = current;
+  langSelect.addEventListener("change", () => {
+    try { localStorage.setItem("archclaude-voice-lang", langSelect.value); } catch { /* no storage */ }
+    if (recognition) recognition.lang = langSelect.value;
+  });
 }
 
 function startListening(target) {

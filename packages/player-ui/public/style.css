@@ -223,3 +223,5 @@ label.stack { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12
 
 /* Seated: your character only, with a way to stand up */
 .leave-seat { background: none; border: 0; color: var(--candle-dim); text-decoration: underline; cursor: pointer; font-size: var(--t-xs); padding: 6px 2px; align-self: flex-start; }
+.voice-lang-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; font-size: var(--t-xs, 0.8rem); color: var(--candle-dim); }
+.voice-lang-row select { width: auto; min-height: 0; padding: 2px 8px; font-size: inherit; }

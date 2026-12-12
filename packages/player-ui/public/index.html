@@ -242,6 +242,14 @@
           <button class="voice-cmd-btn k-btn lapis" onclick="voiceCommand()" id="voice-cmd-btn">
             <svg width="20" height="20" aria-hidden="true"><use href="#i-mic"/></svg> <span id="voice-cmd-label">Decí tu acción</span>
           </button>
+          <label class="voice-lang-row">Idioma del dictado
+            <select id="voice-lang" class="k-input">
+              <option value="es-AR">Español (Argentina)</option>
+              <option value="es-ES">Español (España)</option>
+              <option value="es-MX">Español (México)</option>
+              <option value="en-US">English</option>
+            </select>
+          </label>
           <div id="voice-transcript" class="hidden"></div>
         </div>
 
